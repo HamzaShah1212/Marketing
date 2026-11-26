@@ -1,8 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { MessageCircle, Search, Send } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Download,
+  FileText,
+  MessageCircle,
+  Paperclip,
+  Search,
+  Send,
+  X,
+} from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
+import { formatFileSize } from "./badges";
 
 interface ChatPerson {
   id: number;
@@ -20,6 +29,9 @@ interface ChatMessage {
   sender_id: number;
   receiver_id: number;
   message: string;
+  attachment_name: string | null;
+  attachment_mime: string | null;
+  attachment_size: number;
   is_read: number;
   created_at: string;
 }
@@ -36,7 +48,13 @@ export default function TeamChatView({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const [previewImg, setPreviewImg] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
+  const lastMsgIdRef = useRef<number | null>(null);
 
   const loadChat = useCallback(
     async (withId?: number) => {
@@ -55,13 +73,43 @@ export default function TeamChatView({
           onUnreadChange(totalUnread);
         }
         if (withId) {
-          setMessages(data.messages || []);
+          const msgs: ChatMessage[] = data.messages || [];
+          const latest = msgs[msgs.length - 1];
+          if (
+            latest &&
+            lastMsgIdRef.current !== null &&
+            latest.id > lastMsgIdRef.current &&
+            latest.sender_id !== currentUser.id
+          ) {
+            try {
+              const audio = new Audio("/notification.wav");
+              audio.volume = 0.85;
+              void audio.play().catch(() => {});
+            } catch {
+              // ignore
+            }
+            if (
+              typeof window !== "undefined" &&
+              "Notification" in window &&
+              window.Notification.permission === "granted"
+            ) {
+              try {
+                new window.Notification("New Chat Message", {
+                  body: latest.message,
+                });
+              } catch {
+                // ignore
+              }
+            }
+          }
+          lastMsgIdRef.current = latest ? latest.id : 0;
+          setMessages(msgs);
         }
       } catch {
         // ignore polling error
       }
     },
-    [onUnreadChange]
+    [currentUser.id, onUnreadChange]
   );
 
   useEffect(() => {
@@ -79,24 +127,44 @@ export default function TeamChatView({
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedPerson || !text.trim() || sending) return;
+    if (!selectedPerson || (!text.trim() && !selectedFile) || sending) return;
     setSending(true);
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          receiver_id: selectedPerson.id,
-          message: text.trim(),
-        }),
-      });
+      let res: Response;
+      if (selectedFile) {
+        const fd = new FormData();
+        fd.append("receiver_id", String(selectedPerson.id));
+        fd.append("message", text.trim());
+        fd.append("file", selectedFile);
+        res = await fetch("/api/chat", {
+          method: "POST",
+          body: fd,
+        });
+      } else {
+        res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            receiver_id: selectedPerson.id,
+            message: text.trim(),
+          }),
+        });
+      }
       if (res.ok) {
         setText("");
+        setSelectedFile(null);
         await loadChat(selectedPerson.id);
       }
     } finally {
       setSending(false);
     }
+  }
+
+  function isImageAttachment(m: ChatMessage) {
+    return (
+      Boolean(m.attachment_mime?.startsWith("image/")) ||
+      /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(m.attachment_name || "")
+    );
   }
 
   const filteredPeople = people.filter(
@@ -126,7 +194,7 @@ export default function TeamChatView({
           <div className="p-4 border-b border-slate-200">
             <h3 className="font-bold text-slate-900 text-sm">People</h3>
             <p className="text-xs text-slate-500 mb-3">
-              Chat with users in SafeCity TaskFlow
+              Chat and share files with your team
             </p>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -157,7 +225,10 @@ export default function TeamChatView({
                 return (
                   <button
                     key={person.id}
-                    onClick={() => setSelectedPerson(person)}
+                    onClick={() => {
+                      lastMsgIdRef.current = null;
+                      setSelectedPerson(person);
+                    }}
                     className={`w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-slate-50 transition cursor-pointer ${
                       isSelected ? "bg-blue-50/70" : ""
                     }`}
@@ -201,8 +272,8 @@ export default function TeamChatView({
                 Choose someone to chat with
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Your conversations are private between you and the selected
-                team member.
+                Your conversations and shared files are private between you and
+                the selected team member.
               </p>
             </div>
           ) : (
@@ -227,6 +298,11 @@ export default function TeamChatView({
                 ) : (
                   messages.map((m) => {
                     const isMine = m.sender_id === currentUser.id;
+                    const hasFile = Boolean(m.attachment_name);
+                    const isImg = hasFile && isImageAttachment(m);
+                    const inlineUrl = `/api/chat/files/${m.id}?inline=1`;
+                    const downloadUrl = `/api/chat/files/${m.id}`;
+
                     return (
                       <div
                         key={m.id}
@@ -235,17 +311,70 @@ export default function TeamChatView({
                         }`}
                       >
                         <div
-                          className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm shadow-2xs ${
+                          className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm shadow-2xs space-y-2 ${
                             isMine
                               ? "bg-[#0263b7] text-white rounded-br-xs"
                               : "bg-white border border-slate-200 text-slate-800 rounded-bl-xs"
                           }`}
                         >
-                          <p className="whitespace-pre-wrap break-words">
-                            {m.message}
-                          </p>
+                          {hasFile && isImg && (
+                            <div className="space-y-1.5">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={inlineUrl}
+                                alt={m.attachment_name || "Attachment"}
+                                onClick={() =>
+                                  setPreviewImg({
+                                    url: inlineUrl,
+                                    name: m.attachment_name || "Image",
+                                  })
+                                }
+                                className="max-h-48 rounded-lg object-cover cursor-pointer bg-white/90"
+                              />
+                              <a
+                                href={downloadUrl}
+                                className={`inline-flex items-center gap-1 text-[11px] font-semibold underline ${
+                                  isMine ? "text-blue-100" : "text-[#0263b7]"
+                                }`}
+                              >
+                                <Download className="w-3 h-3" />
+                                {m.attachment_name}
+                              </a>
+                            </div>
+                          )}
+
+                          {hasFile && !isImg && (
+                            <a
+                              href={downloadUrl}
+                              className={`flex items-center gap-2.5 p-2 rounded-lg border text-xs ${
+                                isMine
+                                  ? "bg-white/10 border-white/20 text-white hover:bg-white/20"
+                                  : "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100"
+                              }`}
+                            >
+                              <FileText className="w-4 h-4 shrink-0" />
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold truncate">
+                                  {m.attachment_name}
+                                </p>
+                                <p className="text-[10px] opacity-80">
+                                  {formatFileSize(m.attachment_size)} • Click to
+                                  download
+                                </p>
+                              </div>
+                              <Download className="w-4 h-4 shrink-0" />
+                            </a>
+                          )}
+
+                          {m.message &&
+                            !m.message.startsWith("[Shared File]") && (
+                              <p className="whitespace-pre-wrap break-words">
+                                {m.message}
+                              </p>
+                            )}
+
                           <span
-                            className={`text-[10px] block mt-1 ${
+                            className={`text-[10px] block ${
                               isMine ? "text-blue-100" : "text-slate-400"
                             }`}
                           >
@@ -263,28 +392,93 @@ export default function TeamChatView({
 
               <form
                 onSubmit={handleSend}
-                className="p-3.5 border-t border-slate-200 bg-white flex items-center gap-2"
+                className="p-3.5 border-t border-slate-200 bg-white space-y-2"
               >
-                <input
-                  type="text"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={`Message ${selectedPerson.name}...`}
-                  className="flex-1 px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !text.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0263b7] hover:bg-[#025197] disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
-                >
-                  <Send className="w-4 h-4" />
-                  Send
-                </button>
+                {selectedFile && (
+                  <div className="flex items-center justify-between bg-blue-50 border border-blue-200 text-[#0263b7] px-3 py-1.5 rounded-lg text-xs">
+                    <span className="truncate font-semibold">
+                      Attached: {selectedFile.name} (
+                      {formatFileSize(selectedFile.size)})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFile(null)}
+                      className="text-slate-500 hover:text-rose-600 ml-2 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <label
+                    title="Attach File"
+                    className="p-2.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-600 cursor-pointer shrink-0"
+                  >
+                    <Paperclip className="w-4 h-4" />
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setSelectedFile(f);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder={`Message ${selectedPerson.name}...`}
+                    className="flex-1 px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || (!text.trim() && !selectedFile)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0263b7] hover:bg-[#025197] disabled:opacity-50 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                    Send
+                  </button>
+                </div>
               </form>
             </>
           )}
         </div>
       </div>
+
+      {previewImg && (
+        <div
+          onClick={() => setPreviewImg(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+              <span className="text-sm font-bold text-slate-900 truncate">
+                {previewImg.name}
+              </span>
+              <button
+                onClick={() => setPreviewImg(null)}
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-100 flex items-center justify-center overflow-auto">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewImg.url}
+                alt={previewImg.name}
+                className="max-h-[75vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

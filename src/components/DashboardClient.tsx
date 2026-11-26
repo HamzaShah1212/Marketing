@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   Building2,
@@ -13,6 +13,7 @@ import {
   Edit3,
   Eye,
   FolderKanban,
+  FolderOpen,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -24,6 +25,8 @@ import {
   Trash2,
   UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   X,
   XCircle,
 } from "lucide-react";
@@ -43,6 +46,7 @@ import AddUserModal from "./AddUserModal";
 import TeamChatView from "./TeamChatView";
 import DeadlinesView from "./DeadlinesView";
 import AttendanceView from "./AttendanceView";
+import ProjectFilesView from "./ProjectFilesView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -55,6 +59,7 @@ type ActiveTab =
   | "notifications"
   | "deadlines"
   | "attendance"
+  | "project_files"
   | "files"
   | "projects"
   | "users"
@@ -122,8 +127,53 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     initialUser.organization_logo
   );
 
-  // Toast
+  // Toast & Sound Alerts
   const [toast, setToast] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const prevNotifIdsRef = useRef<Set<number> | null>(null);
+  const prevChatUnreadRef = useRef<number | null>(null);
+
+  const playNotificationSound = useCallback(() => {
+    if (!soundEnabled) return;
+    try {
+      const audio = new Audio("/notification.wav");
+      audio.volume = 0.85;
+      void audio.play().catch(() => {});
+    } catch {
+      // ignore audio errors
+    }
+  }, [soundEnabled]);
+
+  const showBrowserPopup = useCallback((title: string, body: string) => {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (window.Notification.permission === "granted") {
+      try {
+        new window.Notification(title, {
+          body,
+          tag: `taskflow-${Date.now()}`,
+        });
+      } catch {
+        // ignore notification errors
+      }
+    }
+  }, []);
+
+  async function requestBrowserNotifications() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      showToast("Browser notifications are not supported.");
+      return;
+    }
+    const perm = await window.Notification.requestPermission();
+    if (perm === "granted") {
+      showToast("Browser pop-up notifications enabled!");
+      showBrowserPopup(
+        "Notifications Enabled",
+        "You will now receive pop-ups for new tasks and messages."
+      );
+    } else {
+      showToast("Please allow notifications in your browser settings.");
+    }
+  }
 
   function showToast(msg: string) {
     setToast(msg);
@@ -136,11 +186,31 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         fetch("/api/notifications"),
         fetch("/api/chat"),
       ]);
+      let shouldPlay = false;
+      let latestNotifMsg: string | null = null;
+      let hasNewChat = false;
+
       if (notifRes.ok) {
         const data = await notifRes.json();
-        setNotifications(data.notifications || []);
+        const list: NotificationDTO[] = data.notifications || [];
+        setNotifications(list);
         setUnreadCount(data.unreadCount || 0);
+
+        const unreadIds = new Set(
+          list.filter((n) => n.is_read === 0).map((n) => n.id)
+        );
+        if (prevNotifIdsRef.current !== null) {
+          for (const n of list) {
+            if (n.is_read === 0 && !prevNotifIdsRef.current.has(n.id)) {
+              shouldPlay = true;
+              latestNotifMsg = n.message;
+              break;
+            }
+          }
+        }
+        prevNotifIdsRef.current = unreadIds;
       }
+
       if (chatRes.ok) {
         const chatData = await chatRes.json();
         const total = (chatData.people || []).reduce(
@@ -148,12 +218,34 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             sum + (p.unread_count || 0),
           0
         );
+        if (
+          prevChatUnreadRef.current !== null &&
+          total > prevChatUnreadRef.current
+        ) {
+          shouldPlay = true;
+          hasNewChat = true;
+        }
+        prevChatUnreadRef.current = total;
         setChatUnread(total);
+      }
+
+      if (shouldPlay) {
+        playNotificationSound();
+        if (latestNotifMsg) {
+          showToast(latestNotifMsg);
+          showBrowserPopup("New Task Notification", latestNotifMsg);
+        } else if (hasNewChat) {
+          showToast("New message received in Team Chat!");
+          showBrowserPopup(
+            "New Team Chat Message",
+            "You have a new unread message in Team Chat."
+          );
+        }
       }
     } catch {
       // ignore polling errors
     }
-  }, []);
+  }, [playNotificationSound, showBrowserPopup]);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -178,15 +270,23 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
       setTasks(tasksData.tasks || []);
       setProjects(projectsData.projects || []);
-      setNotifications(notifData.notifications || []);
+      const notifsList: NotificationDTO[] = notifData.notifications || [];
+      setNotifications(notifsList);
       setUnreadCount(notifData.unreadCount || 0);
-      setChatUnread(
-        (chatData.people || []).reduce(
-          (sum: number, p: { unread_count?: number }) =>
-            sum + (p.unread_count || 0),
-          0
-        )
+      if (prevNotifIdsRef.current === null) {
+        prevNotifIdsRef.current = new Set(
+          notifsList.filter((n) => n.is_read === 0).map((n) => n.id)
+        );
+      }
+      const totalChatUnread = (chatData.people || []).reduce(
+        (sum: number, p: { unread_count?: number }) =>
+          sum + (p.unread_count || 0),
+        0
       );
+      if (prevChatUnreadRef.current === null) {
+        prevChatUnreadRef.current = totalChatUnread;
+      }
+      setChatUnread(totalChatUnread);
 
       if (isAdmin && responses[4]) {
         const usersData = await responses[4].json();
@@ -206,7 +306,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   }, [fetchAll]);
 
   useEffect(() => {
-    const timer = setInterval(fetchNotifications, 15000);
+    const timer = setInterval(fetchNotifications, 5000);
     return () => clearInterval(timer);
   }, [fetchNotifications]);
 
@@ -524,6 +624,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       icon: <CalendarCheck className="w-4 h-4" />,
     },
     {
+      id: "project_files",
+      label: "Project Files",
+      icon: <FolderOpen className="w-4 h-4" />,
+    },
+    {
       id: "files",
       label: "Comments & Files",
       icon: <Paperclip className="w-4 h-4" />,
@@ -630,13 +735,43 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             })}
           </nav>
 
-          <div className="mt-5 mx-1 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500">
-            <p className="font-semibold text-emerald-700 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Live alerts enabled
+          <div className="mt-5 mx-1 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="font-semibold text-emerald-700 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Sound alerts
+              </p>
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((v) => !v)}
+                className="text-slate-600 hover:text-slate-900 cursor-pointer"
+                title={soundEnabled ? "Mute sound" : "Unmute sound"}
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-4 h-4 text-[#0263b7]" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+            </div>
+            <p>
+              Plays alert tone when a new task or chat message arrives.
             </p>
-            <p className="mt-1">
-              Task assignments, approvals, and chat alerts sync automatically.
-            </p>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={playNotificationSound}
+                className="flex-1 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+              >
+                Test Sound
+              </button>
+              <button
+                type="button"
+                onClick={requestBrowserNotifications}
+                className="flex-1 py-1 rounded border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#0263b7] font-semibold cursor-pointer"
+              >
+                Enable Popups
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1393,6 +1528,15 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             <AttendanceView
               currentUser={initialUser}
               users={users}
+              onNotify={(msg) => showToast(msg)}
+            />
+          )}
+
+          {/* ==================== PROJECT FILES TAB ==================== */}
+          {activeTab === "project_files" && (
+            <ProjectFilesView
+              projects={projects}
+              userRole={initialUser.role}
               onNotify={(msg) => showToast(msg)}
             />
           )}

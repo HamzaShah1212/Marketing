@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mkdir, writeFile } from "fs/promises";
+import path from "path";
+import crypto from "crypto";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+
+const CHAT_UPLOAD_DIR = path.join(process.cwd(), "uploads", "chat");
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -13,7 +18,6 @@ export async function GET(req: NextRequest) {
 
   const db = await ensureDbInitialized();
 
-  // Fetch active users in the same organization (SuperAdmin sees all active users)
   const isSuper = session.role === "SuperAdmin";
   const peopleRes = await db.execute({
     sql: `
@@ -76,6 +80,9 @@ export async function GET(req: NextRequest) {
     sender_id: number;
     receiver_id: number;
     message: string;
+    attachment_name: string | null;
+    attachment_mime: string | null;
+    attachment_size: number;
     is_read: number;
     created_at: string;
   }[] = [];
@@ -88,7 +95,8 @@ export async function GET(req: NextRequest) {
 
     const msgRes = await db.execute({
       sql: `
-        SELECT * FROM chat_messages
+        SELECT id, sender_id, receiver_id, message, attachment_name, attachment_mime, attachment_size, is_read, created_at
+        FROM chat_messages
         WHERE (sender_id = ? AND receiver_id = ?)
            OR (sender_id = ? AND receiver_id = ?)
         ORDER BY id ASC
@@ -102,6 +110,9 @@ export async function GET(req: NextRequest) {
       sender_id: Number(m.sender_id),
       receiver_id: Number(m.receiver_id),
       message: String(m.message),
+      attachment_name: m.attachment_name ? String(m.attachment_name) : null,
+      attachment_mime: m.attachment_mime ? String(m.attachment_mime) : null,
+      attachment_size: Number(m.attachment_size ?? 0),
       is_read: Number(m.is_read ?? 0),
       created_at: String(m.created_at),
     }));
@@ -117,21 +128,60 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const receiverId = Number(body.receiver_id);
-    const message = String(body.message || "").trim();
+    const contentType = req.headers.get("content-type") || "";
+    let receiverId = 0;
+    let message = "";
+    let attachmentName: string | null = null;
+    let attachmentPath: string | null = null;
+    let attachmentMime: string | null = null;
+    let attachmentSize = 0;
 
-    if (!receiverId || !message) {
+    if (contentType.includes("multipart/form-data")) {
+      const fd = await req.formData();
+      receiverId = Number(fd.get("receiver_id") || 0);
+      message = String(fd.get("message") || "").trim();
+      const file = fd.get("file") as File | null;
+
+      if (file && file instanceof File && file.size > 0) {
+        await mkdir(CHAT_UPLOAD_DIR, { recursive: true });
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const uniqueName = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}_${safeName}`;
+        const fullPath = path.join(CHAT_UPLOAD_DIR, uniqueName);
+        await writeFile(fullPath, Buffer.from(await file.arrayBuffer()));
+
+        attachmentName = file.name;
+        attachmentPath = `uploads/chat/${uniqueName}`;
+        attachmentMime = file.type || "application/octet-stream";
+        attachmentSize = file.size;
+      }
+    } else {
+      const body = await req.json();
+      receiverId = Number(body.receiver_id);
+      message = String(body.message || "").trim();
+    }
+
+    if (!receiverId || (!message && !attachmentName)) {
       return NextResponse.json(
-        { error: "Recipient and message are required." },
+        { error: "Recipient and message or file are required." },
         { status: 400 }
       );
     }
 
+    const displayMessage = message || `[Shared File] ${attachmentName}`;
+
     const db = await ensureDbInitialized();
     const res = await db.execute({
-      sql: "INSERT INTO chat_messages (sender_id, receiver_id, message, is_read) VALUES (?, ?, ?, 0)",
-      args: [session.id, receiverId, message],
+      sql: `INSERT INTO chat_messages (sender_id, receiver_id, message, attachment_name, attachment_path, attachment_mime, attachment_size, is_read)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+      args: [
+        session.id,
+        receiverId,
+        displayMessage,
+        attachmentName,
+        attachmentPath,
+        attachmentMime,
+        attachmentSize,
+      ],
     });
 
     return NextResponse.json(
@@ -140,7 +190,10 @@ export async function POST(req: NextRequest) {
           id: Number(res.lastInsertRowid),
           sender_id: session.id,
           receiver_id: receiverId,
-          message,
+          message: displayMessage,
+          attachment_name: attachmentName,
+          attachment_mime: attachmentMime,
+          attachment_size: attachmentSize,
           is_read: 0,
           created_at: new Date().toISOString(),
         },

@@ -145,6 +145,10 @@ async function initSchemaAndSeed(db: Client): Promise<void> {
       sender_id INTEGER NOT NULL,
       receiver_id INTEGER NOT NULL,
       message TEXT NOT NULL,
+      attachment_name TEXT,
+      attachment_path TEXT,
+      attachment_mime TEXT,
+      attachment_size INTEGER DEFAULT 0,
       is_read INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -165,6 +169,38 @@ async function initSchemaAndSeed(db: Client): Promise<void> {
       UNIQUE(user_id, date),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS project_meta (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL UNIQUE,
+      main_drive_link TEXT,
+      figma_link TEXT,
+      docs_link TEXT,
+      repo_link TEXT,
+      scope_summary TEXT,
+      tech_stack TEXT,
+      primary_color TEXT DEFAULT '#0263b7',
+      secondary_color TEXT DEFAULT '#0ea5e9',
+      accent_color TEXT DEFAULT '#10b981',
+      updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS project_resources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      url TEXT,
+      category TEXT NOT NULL DEFAULT 'Drive',
+      description TEXT,
+      file_name TEXT,
+      file_path TEXT,
+      file_size INTEGER DEFAULT 0,
+      created_by INTEGER,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
     );
   `);
 
@@ -219,6 +255,14 @@ async function initSchemaAndSeed(db: Client): Promise<void> {
   if (!taskCols.rows.some((r) => r.name === "organization_id")) {
     await db.execute("ALTER TABLE tasks ADD COLUMN organization_id INTEGER");
     await db.execute("UPDATE tasks SET organization_id = 1 WHERE organization_id IS NULL");
+  }
+
+  const chatCols = await db.execute("PRAGMA table_info(chat_messages)");
+  if (!chatCols.rows.some((r) => r.name === "attachment_name")) {
+    await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_name TEXT");
+    await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_path TEXT");
+    await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_mime TEXT");
+    await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_size INTEGER DEFAULT 0");
   }
 
   // Ensure SuperAdmin exists

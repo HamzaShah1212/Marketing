@@ -5,7 +5,7 @@ import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSessionUser();
@@ -19,9 +19,11 @@ export async function GET(
     return NextResponse.json({ error: "Invalid file ID" }, { status: 400 });
   }
 
+  const inline = new URL(req.url).searchParams.get("inline") === "1";
+
   const db = await ensureDbInitialized();
   const res = await db.execute({
-    sql: `SELECT tf.*, t.assigned_to FROM task_files tf
+    sql: `SELECT tf.*, t.assigned_to, t.organization_id FROM task_files tf
           JOIN tasks t ON t.id = tf.task_id
           WHERE tf.id = ? LIMIT 1`,
     args: [fileId],
@@ -32,7 +34,9 @@ export async function GET(
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  if (session.role !== "Admin" && Number(fileRow.assigned_to) !== session.id) {
+  const isAdminOrSuper =
+    session.role === "Admin" || session.role === "SuperAdmin";
+  if (!isAdminOrSuper && Number(fileRow.assigned_to) !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -41,13 +45,27 @@ export async function GET(
     const absPath = path.join(process.cwd(), "uploads", "tasks", fileNameOnly);
     const buffer = await readFile(absPath);
     const fileName = String(fileRow.file_name);
-    const mimeType = String(fileRow.mime_type || "application/octet-stream");
+    const ext = path.extname(fileName).toLowerCase();
+    const extMimeMap: Record<string, string> = {
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".gif": "image/gif",
+      ".webp": "image/webp",
+      ".svg": "image/svg+xml",
+      ".pdf": "application/pdf",
+    };
+    const storedMime = String(fileRow.mime_type || "application/octet-stream");
+    const mimeType =
+      storedMime === "application/octet-stream" && extMimeMap[ext]
+        ? extMimeMap[ext]
+        : storedMime;
 
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type": mimeType,
-        "Content-Disposition": `attachment; filename="${encodeURIComponent(fileName)}"`,
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${encodeURIComponent(fileName)}"`,
       },
     });
   } catch {

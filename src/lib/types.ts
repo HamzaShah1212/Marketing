@@ -1,0 +1,113 @@
+export type UserRole = "SuperAdmin" | "Admin" | "Employee";
+export type UserStatus = "Active" | "Inactive";
+export type TaskPriority = "Critical" | "High" | "Medium" | "Low";
+export type TaskStatus =
+  | "Pending"
+  | "In Progress"
+  | "Completed"
+  | "Paused"
+  | "Approved"
+  | "Rejected";
+
+export interface OrganizationDTO {
+  id: number;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  status: "Active" | "Inactive";
+  created_at: string;
+  user_count?: number;
+  project_count?: number;
+  task_count?: number;
+}
+
+export interface UserDTO {
+  id: number;
+  name: string;
+  email: string;
+  role: UserRole;
+  status: UserStatus;
+  department: string | null;
+  organization_id: number | null;
+  organization_name?: string | null;
+  created_at?: string;
+  task_count?: number;
+}
+
+export interface ProjectDTO {
+  id: number;
+  name: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  organization_id: number | null;
+  created_by: number | null;
+  created_at: string;
+}
+
+export interface TaskFileDTO {
+  id: number;
+  task_id: number;
+  file_name: string;
+  file_path: string;
+  file_size: number;
+  mime_type: string;
+  uploaded_by: number | null;
+  uploader_name?: string | null;
+  created_at: string;
+}
+
+export interface TaskSharedLinkDTO {
+  id: number;
+  task_id: number;
+  user_id: number;
+  user_name?: string | null;
+  title: string;
+  url: string;
+  created_at: string;
+}
+
+export interface TaskCommentDTO {
+  id: number;
+  task_id: number;
+  user_id: number;
+  user_name: string;
+  user_role: UserRole;
+  comment: string;
+  created_at: string;
+}
+
+export interface TaskDTO {
+  id: number;
+  organization_id: number | null;
+  organization_name?: string | null;
+  project_id: number | null;
+  project_name: string | null;
+  assigned_to: number | null;
+  assignee_name: string | null;
+  assignee_email: string | null;
+  title: string;
+  description: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  deadline: string | null;
+  created_by: number | null;
+  creator_name: string | null;
+  approved_by: number | null;
+  approved_at: string | null;
+  created_at: string;
+  file_count: number;
+  link_count: number;
+  comment_count: number;
+}
+
+export interface NotificationDTO {
+  id: number;
+  user_id: number;
+  message: string;
+  type: string;
+  task_id: number | null;
+  read_status: "Unread" | "Read";
+  is_read: number;
+  created_at: string;
+}

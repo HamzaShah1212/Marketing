@@ -1,0 +1,2046 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Bell,
+  Building2,
+  Calendar,
+  CalendarCheck,
+  CheckCheck,
+  CheckCircle2,
+  CheckSquare,
+  Clock,
+  Edit3,
+  Eye,
+  FolderKanban,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+  XCircle,
+} from "lucide-react";
+import type { SessionUser } from "@/lib/auth";
+import type {
+  NotificationDTO,
+  OrganizationDTO,
+  ProjectDTO,
+  TaskDTO,
+  TaskStatus,
+  UserDTO,
+} from "@/lib/types";
+import { PriorityBadge, StatusBadge } from "./badges";
+import TaskFormModal from "./TaskFormModal";
+import TaskDetailModal from "./TaskDetailModal";
+import AddUserModal from "./AddUserModal";
+import TeamChatView from "./TeamChatView";
+import DeadlinesView from "./DeadlinesView";
+import AttendanceView from "./AttendanceView";
+
+interface DashboardClientProps {
+  initialUser: SessionUser;
+}
+
+type ActiveTab =
+  | "dashboard"
+  | "tasks"
+  | "chat"
+  | "notifications"
+  | "deadlines"
+  | "attendance"
+  | "files"
+  | "projects"
+  | "users"
+  | "organizations";
+
+export default function DashboardClient({ initialUser }: DashboardClientProps) {
+  const isSuperAdmin = initialUser.role === "SuperAdmin";
+  const isAdmin = initialUser.role === "Admin" || isSuperAdmin;
+  const orgLabel =
+    initialUser.organization_name ||
+    (isSuperAdmin ? "Platform Super Admin" : "CrawlBytes");
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [tasks, setTasks] = useState<TaskDTO[]>([]);
+  const [projects, setProjects] = useState<ProjectDTO[]>([]);
+  const [users, setUsers] = useState<UserDTO[]>([]);
+  const [organizations, setOrganizations] = useState<OrganizationDTO[]>([]);
+  const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [chatUnread, setChatUnread] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  // Filters on Tasks tab
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [priorityFilter, setPriorityFilter] = useState("All");
+  const [projectFilter, setProjectFilter] = useState("All");
+  const [assigneeFilter, setAssigneeFilter] = useState("All");
+  const [quickFilter, setQuickFilter] = useState<
+    "all" | "overdue" | "awaiting"
+  >("all");
+
+  // Modals
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<TaskDTO | null>(null);
+  const [detailTaskId, setDetailTaskId] = useState<number | null>(null);
+  const [addUserOpen, setAddUserOpen] = useState(false);
+  const [kpiModal, setKpiModal] = useState<{
+    title: string;
+    filterType: "Pending" | "In Progress" | "Completed" | "Approved" | "All" | "Overdue";
+    items: TaskDTO[];
+  } | null>(null);
+
+  // New project form
+  const [newProjectName, setNewProjectName] = useState("");
+  const [newProjectDesc, setNewProjectDesc] = useState("");
+
+  // New organization form (SuperAdmin)
+  const [orgName, setOrgName] = useState("");
+  const [orgLogoUrl, setOrgLogoUrl] = useState("");
+  const [orgAdminName, setOrgAdminName] = useState("");
+  const [orgAdminEmail, setOrgAdminEmail] = useState("");
+  const [orgAdminPassword, setOrgAdminPassword] = useState("");
+
+  // Edit Organization modal (SuperAdmin or Org Admin)
+  const [editingOrg, setEditingOrg] = useState<{
+    id: number;
+    name: string;
+    logo_url: string;
+  } | null>(null);
+  const [currentOrgName, setCurrentOrgName] = useState(orgLabel);
+  const [currentOrgLogo, setCurrentOrgLogo] = useState<string | null>(
+    initialUser.organization_logo
+  );
+
+  // Toast
+  const [toast, setToast] = useState<string | null>(null);
+
+  function showToast(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  }
+
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const [notifRes, chatRes] = await Promise.all([
+        fetch("/api/notifications"),
+        fetch("/api/chat"),
+      ]);
+      if (notifRes.ok) {
+        const data = await notifRes.json();
+        setNotifications(data.notifications || []);
+        setUnreadCount(data.unreadCount || 0);
+      }
+      if (chatRes.ok) {
+        const chatData = await chatRes.json();
+        const total = (chatData.people || []).reduce(
+          (sum: number, p: { unread_count?: number }) =>
+            sum + (p.unread_count || 0),
+          0
+        );
+        setChatUnread(total);
+      }
+    } catch {
+      // ignore polling errors
+    }
+  }, []);
+
+  const fetchAll = useCallback(async () => {
+    try {
+      const requests: Promise<Response>[] = [
+        fetch("/api/tasks"),
+        fetch("/api/projects"),
+        fetch("/api/notifications"),
+        fetch("/api/chat"),
+      ];
+      if (isAdmin) {
+        requests.push(fetch("/api/users"));
+      }
+      if (isSuperAdmin) {
+        requests.push(fetch("/api/organizations"));
+      }
+
+      const responses = await Promise.all(requests);
+      const tasksData = await responses[0].json();
+      const projectsData = await responses[1].json();
+      const notifData = await responses[2].json();
+      const chatData = await responses[3].json();
+
+      setTasks(tasksData.tasks || []);
+      setProjects(projectsData.projects || []);
+      setNotifications(notifData.notifications || []);
+      setUnreadCount(notifData.unreadCount || 0);
+      setChatUnread(
+        (chatData.people || []).reduce(
+          (sum: number, p: { unread_count?: number }) =>
+            sum + (p.unread_count || 0),
+          0
+        )
+      );
+
+      if (isAdmin && responses[4]) {
+        const usersData = await responses[4].json();
+        setUsers(usersData.users || []);
+      }
+      if (isSuperAdmin && responses[5]) {
+        const orgData = await responses[5].json();
+        setOrganizations(orgData.organizations || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [isAdmin, isSuperAdmin]);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    const timer = setInterval(fetchNotifications, 15000);
+    return () => clearInterval(timer);
+  }, [fetchNotifications]);
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.href = "/login";
+  }
+
+  async function handleMarkNotificationRead(id?: number) {
+    await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(id ? { id } : { markAll: true }),
+    });
+    fetchNotifications();
+  }
+
+  async function handleQuickApproval(
+    taskId: number,
+    action: "approve" | "reject"
+  ) {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (res.ok) {
+      showToast(
+        action === "approve"
+          ? "Task approved and assignee notified."
+          : "Task rejected and assignee notified."
+      );
+      fetchAll();
+    }
+  }
+
+  async function handleEmployeeStatusChange(
+    taskId: number,
+    newStatus: TaskStatus
+  ) {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    if (res.ok) {
+      showToast(`Task status updated to ${newStatus}.`);
+      fetchAll();
+    }
+  }
+
+  async function handleDeleteTask(taskId: number) {
+    if (!confirm("Are you sure you want to delete this task?")) return;
+    const res = await fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
+    if (res.ok) {
+      showToast("Task deleted.");
+      fetchAll();
+    }
+  }
+
+  async function handleToggleUserStatus(user: UserDTO) {
+    const nextStatus = user.status === "Active" ? "Inactive" : "Active";
+    const res = await fetch("/api/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: user.id, status: nextStatus }),
+    });
+    if (res.ok) {
+      showToast(`${user.name} marked as ${nextStatus}.`);
+      fetchAll();
+    } else {
+      const data = await res.json();
+      showToast(data.error || "Unable to update user.");
+    }
+  }
+
+  async function handleCreateProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newProjectName.trim()) return;
+    const res = await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newProjectName,
+        description: newProjectDesc,
+      }),
+    });
+    if (res.ok) {
+      setNewProjectName("");
+      setNewProjectDesc("");
+      showToast("Project created.");
+      fetchAll();
+    }
+  }
+
+  async function handleDeleteProject(projectId: number) {
+    if (!confirm("Delete this project? Tasks will remain unassigned to a project."))
+      return;
+    const res = await fetch(`/api/projects?id=${projectId}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      showToast("Project deleted.");
+      fetchAll();
+    }
+  }
+
+  function handleLogoFileSelect(
+    e: React.ChangeEvent<HTMLInputElement>,
+    onResult: (dataUrl: string) => void
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      showToast("Logo image must be under 1 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onResult(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleCreateOrganization(e: React.FormEvent) {
+    e.preventDefault();
+    if (!orgName.trim()) return;
+    const res = await fetch("/api/organizations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: orgName,
+        logo_url: orgLogoUrl || null,
+        adminName: orgAdminName,
+        adminEmail: orgAdminEmail,
+        adminPassword: orgAdminPassword,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setOrgName("");
+      setOrgLogoUrl("");
+      setOrgAdminName("");
+      setOrgAdminEmail("");
+      setOrgAdminPassword("");
+      showToast(`Organization "${orgName}" created!`);
+      fetchAll();
+    } else {
+      showToast(data.error || "Failed to create organization.");
+    }
+  }
+
+  async function handleSaveOrgEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingOrg || !editingOrg.name.trim()) return;
+    const res = await fetch("/api/organizations", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: editingOrg.id,
+        name: editingOrg.name.trim(),
+        logo_url: editingOrg.logo_url.trim() || null,
+      }),
+    });
+    if (res.ok) {
+      if (editingOrg.id === initialUser.organization_id) {
+        setCurrentOrgName(editingOrg.name.trim());
+        setCurrentOrgLogo(editingOrg.logo_url.trim() || null);
+      }
+      setEditingOrg(null);
+      showToast("Organization updated!");
+      fetchAll();
+    } else {
+      const data = await res.json();
+      showToast(data.error || "Failed to update organization.");
+    }
+  }
+
+  async function handleToggleOrgStatus(org: OrganizationDTO) {
+    const nextStatus = org.status === "Active" ? "Inactive" : "Active";
+    const res = await fetch("/api/organizations", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: org.id, status: nextStatus }),
+    });
+    if (res.ok) {
+      showToast(`${org.name} is now ${nextStatus}.`);
+      fetchAll();
+    }
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  const stats = useMemo(() => {
+    const pending = tasks.filter((t) => t.status === "Pending").length;
+    const inProgress = tasks.filter((t) => t.status === "In Progress").length;
+    const completed = tasks.filter((t) => t.status === "Completed").length;
+    const approved = tasks.filter((t) => t.status === "Approved").length;
+    const paused = tasks.filter((t) => t.status === "Paused").length;
+    const overdue = tasks.filter(
+      (t) =>
+        t.deadline &&
+        t.deadline < todayStr &&
+        t.status !== "Approved" &&
+        t.status !== "Completed"
+    ).length;
+
+    return {
+      total: tasks.length,
+      pending,
+      inProgress,
+      completed,
+      approved,
+      paused,
+      overdue,
+      projectsCount: projects.length,
+      usersCount: users.length,
+    };
+  }, [projects.length, tasks, todayStr, users.length]);
+
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (statusFilter !== "All" && t.status !== statusFilter) return false;
+      if (priorityFilter !== "All" && t.priority !== priorityFilter)
+        return false;
+      if (projectFilter !== "All" && String(t.project_id) !== projectFilter)
+        return false;
+      if (assigneeFilter !== "All" && String(t.assigned_to) !== assigneeFilter)
+        return false;
+      if (quickFilter === "awaiting" && t.status !== "Completed") return false;
+      if (
+        quickFilter === "overdue" &&
+        !(
+          t.deadline &&
+          t.deadline < todayStr &&
+          t.status !== "Approved" &&
+          t.status !== "Completed"
+        )
+      ) {
+        return false;
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const match =
+          t.title.toLowerCase().includes(q) ||
+          (t.description || "").toLowerCase().includes(q) ||
+          (t.assignee_name || "").toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [
+    assigneeFilter,
+    priorityFilter,
+    projectFilter,
+    quickFilter,
+    search,
+    statusFilter,
+    tasks,
+    todayStr,
+  ]);
+
+  const tasksWithFiles = useMemo(
+    () => tasks.filter((t) => t.file_count > 0 || t.link_count > 0),
+    [tasks]
+  );
+
+  const initials = initialUser.name
+    .split(" ")
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const navItems: {
+    id: ActiveTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+    adminOnly?: boolean;
+    superAdminOnly?: boolean;
+  }[] = [
+    {
+      id: "dashboard",
+      label: "Dashboard",
+      icon: <LayoutDashboard className="w-4 h-4" />,
+    },
+    {
+      id: "tasks",
+      label: isAdmin ? "Tasks" : "My Tasks",
+      icon: <CheckSquare className="w-4 h-4" />,
+    },
+    {
+      id: "chat",
+      label: "Team Chat",
+      icon: <MessageCircle className="w-4 h-4" />,
+      badge: chatUnread,
+    },
+    {
+      id: "notifications",
+      label: "Notifications",
+      icon: <Bell className="w-4 h-4" />,
+      badge: unreadCount,
+    },
+    {
+      id: "deadlines",
+      label: "Deadlines",
+      icon: <Calendar className="w-4 h-4" />,
+    },
+    {
+      id: "attendance",
+      label: "Mark Attendance",
+      icon: <CalendarCheck className="w-4 h-4" />,
+    },
+    {
+      id: "files",
+      label: "Comments & Files",
+      icon: <Paperclip className="w-4 h-4" />,
+    },
+    {
+      id: "projects",
+      label: "Projects",
+      icon: <FolderKanban className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "users",
+      label: "User Management",
+      icon: <Users className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "organizations",
+      label: "Organizations",
+      icon: <Building2 className="w-4 h-4" />,
+      superAdminOnly: true,
+    },
+  ];
+
+  const visibleNav = navItems.filter((item) => {
+    if (item.superAdminOnly) return isSuperAdmin;
+    if (item.adminOnly) return isAdmin;
+    return true;
+  });
+
+  return (
+    <div className="min-h-screen flex bg-[#f4f6f9] text-slate-900">
+      {/* Toast */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+          {toast}
+        </div>
+      )}
+
+      {/* Left Sidebar (Desktop) */}
+      <aside className="hidden md:flex md:w-64 md:flex-col bg-white border-r border-slate-200 shrink-0">
+        <div className="p-5 border-b border-slate-100 flex flex-col items-center text-center">
+          {currentOrgLogo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={currentOrgLogo}
+              alt={currentOrgName}
+              className="w-12 h-12 rounded-xl object-cover border border-slate-200 shadow-xs mb-2"
+            />
+          ) : (
+            <div className="w-12 h-12 rounded-xl bg-[#0b3b68] text-white flex items-center justify-center shadow-xs mb-2">
+              <CheckCircle2 className="w-7 h-7" />
+            </div>
+          )}
+          <span className="font-bold text-slate-900 text-sm">
+            {currentOrgName}
+          </span>
+          <span className="text-[11px] text-slate-400">Task Management</span>
+          {!isSuperAdmin && isAdmin && initialUser.organization_id && (
+            <button
+              onClick={() =>
+                setEditingOrg({
+                  id: initialUser.organization_id!,
+                  name: currentOrgName,
+                  logo_url: currentOrgLogo || "",
+                })
+              }
+              className="mt-1.5 text-[11px] font-semibold text-[#0263b7] hover:underline cursor-pointer"
+            >
+              Edit Logo & Name
+            </button>
+          )}
+        </div>
+
+        <div className="px-3 py-4 flex-1 overflow-y-auto">
+          <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+            Platform
+          </p>
+          <nav className="space-y-1">
+            {visibleNav.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition cursor-pointer ${
+                    active
+                      ? "bg-[#e8f2fc] text-[#0263b7] font-semibold"
+                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {item.icon}
+                    {item.label}
+                  </span>
+                  {item.badge && item.badge > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="mt-5 mx-1 p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-500">
+            <p className="font-semibold text-emerald-700 flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Live alerts enabled
+            </p>
+            <p className="mt-1">
+              Task assignments, approvals, and chat alerts sync automatically.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-4 border-t border-slate-200 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[#0263b7] text-white text-xs font-bold flex items-center justify-center shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 truncate">
+                {initialUser.name}
+              </p>
+              <p className="text-[11px] text-slate-500">{initialUser.role}</p>
+            </div>
+          </div>
+          <button
+            onClick={handleLogout}
+            title="Sign Out"
+            className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Header + Drawer */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="p-1.5 rounded-lg border border-slate-200 text-slate-700"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="font-bold text-slate-900 text-sm">
+              SafeCity TaskFlow
+            </span>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="text-xs font-semibold text-slate-600 flex items-center gap-1"
+          >
+            <LogOut className="w-4 h-4" /> Sign Out
+          </button>
+        </header>
+
+        {mobileMenuOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex">
+            <div
+              className="fixed inset-0 bg-slate-900/50"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <div className="relative w-64 bg-white h-full p-4 flex flex-col z-10">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
+                <span className="font-bold text-slate-900">
+                  SafeCity TaskFlow
+                </span>
+                <button onClick={() => setMobileMenuOpen(false)}>
+                  <X className="w-5 h-5 text-slate-500" />
+                </button>
+              </div>
+              <nav className="space-y-1 flex-1">
+                {visibleNav.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${
+                      activeTab === item.id
+                        ? "bg-[#e8f2fc] text-[#0263b7] font-semibold"
+                        : "text-slate-600"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      {item.icon}
+                      {item.label}
+                    </span>
+                    {item.badge && item.badge > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          </div>
+        )}
+
+        {/* Main Workspace */}
+        <main className="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto space-y-5">
+          {/* ==================== DASHBOARD TAB ==================== */}
+          {activeTab === "dashboard" && (
+            <>
+              {/* Blue Banner */}
+              <div className="rounded-xl bg-gradient-to-r from-[#0277bd] to-[#0099e5] text-white px-6 py-5 shadow-xs flex flex-col items-center justify-center text-center">
+                {currentOrgLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={currentOrgLogo}
+                    alt={currentOrgName}
+                    className="w-12 h-12 rounded-xl object-cover bg-white p-0.5 shadow-xs mb-2"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center mb-2">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                )}
+                <h1 className="text-xl font-bold tracking-tight">
+                  {currentOrgName} Task Management
+                </h1>
+                <p className="text-xs text-blue-100 mt-0.5">
+                  Task Management, Approvals, File Sharing & Team Collaboration
+                </p>
+              </div>
+
+              {/* Welcome Bar */}
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-3.5 flex items-center justify-between">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  Welcome, {initialUser.name}!
+                </h2>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-[#00a8e8] text-white text-xs font-bold flex items-center justify-center">
+                    {initials}
+                  </div>
+                  <div className="text-xs">
+                    <p className="font-bold text-slate-800 leading-none">
+                      {initialUser.name}
+                    </p>
+                    <p className="text-slate-500 mt-0.5">
+                      {initialUser.role} | {currentOrgName}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* KPI Cards Grid (matching screenshot 1) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                <button
+                  onClick={() =>
+                    setKpiModal({
+                      title: "Pending Tasks",
+                      filterType: "Pending",
+                      items: tasks.filter((t) => t.status === "Pending"),
+                    })
+                  }
+                  className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-amber-400 p-4 text-left hover:shadow-sm transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Pending Tasks</span>
+                    <Clock className="w-4 h-4 text-slate-300" />
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2">
+                    {stats.pending}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Waiting to start
+                  </p>
+                </button>
+
+                <button
+                  onClick={() =>
+                    setKpiModal({
+                      title: "In Progress Tasks",
+                      filterType: "In Progress",
+                      items: tasks.filter((t) => t.status === "In Progress"),
+                    })
+                  }
+                  className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-blue-500 p-4 text-left hover:shadow-sm transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>In Progress</span>
+                    <CheckSquare className="w-4 h-4 text-slate-300" />
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2">
+                    {stats.inProgress}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Currently active
+                  </p>
+                </button>
+
+                <button
+                  onClick={() =>
+                    setKpiModal({
+                      title: "Awaiting Approval (Completed)",
+                      filterType: "Completed",
+                      items: tasks.filter((t) => t.status === "Completed"),
+                    })
+                  }
+                  className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-purple-500 p-4 text-left hover:shadow-sm transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Awaiting Approval</span>
+                    <CheckCircle2 className="w-4 h-4 text-slate-300" />
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2">
+                    {stats.completed}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Ready for Admin review
+                  </p>
+                </button>
+
+                <button
+                  onClick={() =>
+                    setKpiModal({
+                      title: "Approved Tasks",
+                      filterType: "Approved",
+                      items: tasks.filter((t) => t.status === "Approved"),
+                    })
+                  }
+                  className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 p-4 text-left hover:shadow-sm transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Approved Tasks</span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2">
+                    {stats.approved}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Fully approved
+                  </p>
+                </button>
+
+                <button
+                  onClick={() =>
+                    setKpiModal({
+                      title: "Total Tasks",
+                      filterType: "All",
+                      items: tasks,
+                    })
+                  }
+                  className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-sky-500 p-4 text-left hover:shadow-sm transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Total Tasks</span>
+                    <CheckSquare className="w-4 h-4 text-slate-300" />
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2">
+                    {stats.total}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    All visible tasks
+                  </p>
+                </button>
+
+                <button
+                  onClick={() =>
+                    setKpiModal({
+                      title: "Overdue Tasks",
+                      filterType: "Overdue",
+                      items: tasks.filter(
+                        (t) =>
+                          t.deadline &&
+                          t.deadline < todayStr &&
+                          t.status !== "Approved" &&
+                          t.status !== "Completed"
+                      ),
+                    })
+                  }
+                  className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-rose-500 p-4 text-left hover:shadow-sm transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                    <span>Overdue Tasks</span>
+                    <Clock className="w-4 h-4 text-rose-300" />
+                  </div>
+                  <p className="text-2xl font-bold text-slate-900 mt-2">
+                    {stats.overdue}
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Past deadline
+                  </p>
+                </button>
+              </div>
+
+              {/* Analytics & Recent Tasks */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                  <h3 className="font-bold text-slate-900 text-sm">
+                    Tasks by Status
+                  </h3>
+                  {[
+                    {
+                      label: "Pending",
+                      val: stats.pending,
+                      color: "bg-amber-400",
+                    },
+                    {
+                      label: "In Progress",
+                      val: stats.inProgress,
+                      color: "bg-blue-500",
+                    },
+                    {
+                      label: "Completed (Awaiting Approval)",
+                      val: stats.completed,
+                      color: "bg-purple-500",
+                    },
+                    {
+                      label: "Approved",
+                      val: stats.approved,
+                      color: "bg-emerald-500",
+                    },
+                  ].map((row) => (
+                    <div key={row.label} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-slate-600">{row.label}</span>
+                        <span className="font-bold text-slate-800">
+                          {row.val}
+                        </span>
+                      </div>
+                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${row.color} rounded-full`}
+                          style={{
+                            width: `${
+                              stats.total > 0
+                                ? Math.round((row.val / stats.total) * 100)
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-bold text-slate-900 text-sm">
+                      Recent Tasks & Quick Actions
+                    </h3>
+                    <button
+                      onClick={() => setActiveTab("tasks")}
+                      className="text-xs font-semibold text-[#0263b7] hover:underline cursor-pointer"
+                    >
+                      View All Tasks →
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {tasks.slice(0, 5).map((t) => (
+                      <div
+                        key={t.id}
+                        className="py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <button
+                            onClick={() => setDetailTaskId(t.id)}
+                            className="text-sm font-semibold text-slate-800 hover:text-[#0263b7] truncate block cursor-pointer"
+                          >
+                            {t.title}
+                          </button>
+                          <p className="text-xs text-slate-400">
+                            {t.project_name || "General"} •{" "}
+                            {t.assignee_name || "Unassigned"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <StatusBadge status={t.status} />
+                          <PriorityBadge priority={t.priority} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ==================== TASKS TAB (screenshot 2) ==================== */}
+          {activeTab === "tasks" && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {isAdmin ? "All Tasks" : "My Assigned Tasks"}
+                </h2>
+                {isAdmin && (
+                  <button
+                    onClick={() => {
+                      setEditingTask(null);
+                      setTaskModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create New Task
+                  </button>
+                )}
+              </div>
+
+              {/* Filter Bar */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="flex flex-wrap gap-2.5">
+                  <select
+                    value={projectFilter}
+                    onChange={(e) => setProjectFilter(e.target.value)}
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                  >
+                    <option value="All">All Projects</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  {isAdmin && (
+                    <select
+                      value={assigneeFilter}
+                      onChange={(e) => setAssigneeFilter(e.target.value)}
+                      className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                    >
+                      <option value="All">All Users</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                  >
+                    <option value="All">All Statuses</option>
+                    <option value="Pending">Pending</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Paused">Paused</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+
+                  <select
+                    value={priorityFilter}
+                    onChange={(e) => setPriorityFilter(e.target.value)}
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                  >
+                    <option value="All">All Priorities</option>
+                    <option value="Critical">Critical</option>
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
+                  </select>
+
+                  <div className="relative flex-1 min-w-[180px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search tasks..."
+                      className="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setSearch("");
+                      setStatusFilter("All");
+                      setPriorityFilter("All");
+                      setProjectFilter("All");
+                      setAssigneeFilter("All");
+                      setQuickFilter("all");
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset
+                  </button>
+                </div>
+
+                {/* Quick Filter Pills */}
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: "all", label: "All" },
+                    { id: "awaiting", label: "Awaiting Approval" },
+                    { id: "overdue", label: "Overdue" },
+                  ].map((pill) => (
+                    <button
+                      key={pill.id}
+                      onClick={() =>
+                        setQuickFilter(
+                          pill.id as "all" | "overdue" | "awaiting"
+                        )
+                      }
+                      className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
+                        quickFilter === pill.id
+                          ? "bg-[#0263b7] text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Blue-header Tasks Table */}
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+                {loading ? (
+                  <div className="p-10 text-center text-sm text-slate-500">
+                    Loading tasks...
+                  </div>
+                ) : filteredTasks.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-slate-500">
+                    No tasks found.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-[#0263b7] text-white text-[11px] font-bold uppercase tracking-wider">
+                          <th className="px-4 py-3">Title</th>
+                          <th className="px-4 py-3">Project</th>
+                          <th className="px-4 py-3">Assigned To</th>
+                          <th className="px-4 py-3">Assigned By</th>
+                          <th className="px-4 py-3">Priority</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Deadline</th>
+                          <th className="px-4 py-3">Files</th>
+                          <th className="px-4 py-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {filteredTasks.map((t) => {
+                          const isOverdue =
+                            t.deadline &&
+                            t.deadline < todayStr &&
+                            t.status !== "Approved" &&
+                            t.status !== "Completed";
+                          return (
+                            <tr
+                              key={t.id}
+                              className={
+                                isOverdue
+                                  ? "bg-rose-50/40 hover:bg-rose-50/70"
+                                  : "hover:bg-slate-50"
+                              }
+                            >
+                              <td className="px-4 py-3 max-w-[240px]">
+                                <button
+                                  onClick={() => setDetailTaskId(t.id)}
+                                  className="font-semibold text-slate-900 hover:text-[#0263b7] text-left cursor-pointer"
+                                >
+                                  {t.title}
+                                </button>
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">
+                                {t.project_name || "General"}
+                              </td>
+                              <td className="px-4 py-3 font-medium text-slate-800">
+                                {t.assignee_name || "Unassigned"}
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">
+                                {t.creator_name || "Admin"}
+                              </td>
+                              <td className="px-4 py-3">
+                                <PriorityBadge priority={t.priority} />
+                              </td>
+                              <td className="px-4 py-3">
+                                {isAdmin ? (
+                                  <StatusBadge status={t.status} />
+                                ) : (
+                                  <select
+                                    value={t.status}
+                                    disabled={
+                                      t.status === "Approved" ||
+                                      t.status === "Rejected"
+                                    }
+                                    onChange={(e) =>
+                                      handleEmployeeStatusChange(
+                                        t.id,
+                                        e.target.value as TaskStatus
+                                      )
+                                    }
+                                    className="px-2 py-1 border border-slate-300 rounded-md text-xs font-semibold bg-white disabled:opacity-70"
+                                  >
+                                    <option value="Pending">Pending</option>
+                                    <option value="In Progress">
+                                      In Progress
+                                    </option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Paused">Paused</option>
+                                    {t.status === "Approved" && (
+                                      <option value="Approved">Approved</option>
+                                    )}
+                                    {t.status === "Rejected" && (
+                                      <option value="Rejected">Rejected</option>
+                                    )}
+                                  </select>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 whitespace-nowrap">
+                                <span
+                                  className={
+                                    isOverdue
+                                      ? "text-rose-600 font-semibold"
+                                      : "text-slate-600"
+                                  }
+                                >
+                                  {t.deadline || "—"}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3">
+                                <button
+                                  onClick={() => setDetailTaskId(t.id)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer"
+                                >
+                                  <Paperclip className="w-3 h-3" />
+                                  {t.file_count + t.link_count}
+                                </button>
+                              </td>
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    onClick={() => setDetailTaskId(t.id)}
+                                    title="Details & Share Files"
+                                    className="p-1.5 rounded bg-blue-50 text-[#0263b7] hover:bg-blue-100 cursor-pointer"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </button>
+                                  {isAdmin && (
+                                    <>
+                                      {t.status !== "Approved" && (
+                                        <button
+                                          onClick={() =>
+                                            handleQuickApproval(t.id, "approve")
+                                          }
+                                          className="px-2 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-semibold cursor-pointer"
+                                        >
+                                          Approve
+                                        </button>
+                                      )}
+                                      {t.status !== "Rejected" && (
+                                        <button
+                                          onClick={() =>
+                                            handleQuickApproval(t.id, "reject")
+                                          }
+                                          title="Reject"
+                                          className="p-1.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                        >
+                                          <XCircle className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                      <button
+                                        onClick={() => {
+                                          setEditingTask(t);
+                                          setTaskModalOpen(true);
+                                        }}
+                                        title="Edit"
+                                        className="p-1.5 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                                      >
+                                        <Edit3 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteTask(t.id)}
+                                        title="Delete"
+                                        className="p-1.5 rounded bg-slate-100 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== TEAM CHAT TAB (screenshot 3) ==================== */}
+          {activeTab === "chat" && (
+            <TeamChatView
+              currentUser={initialUser}
+              onUnreadChange={setChatUnread}
+            />
+          )}
+
+          {/* ==================== NOTIFICATIONS TAB ==================== */}
+          {activeTab === "notifications" && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">
+                  Notifications ({unreadCount} unread)
+                </h2>
+                {unreadCount > 0 && (
+                  <button
+                    onClick={() => handleMarkNotificationRead()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0263b7] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <CheckCheck className="w-4 h-4" />
+                    Mark All as Read
+                  </button>
+                )}
+              </div>
+              <div className="divide-y divide-slate-100">
+                {notifications.length === 0 ? (
+                  <p className="p-8 text-center text-sm text-slate-500">
+                    No notifications yet.
+                  </p>
+                ) : (
+                  notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      onClick={() => {
+                        if (n.is_read === 0) handleMarkNotificationRead(n.id);
+                        if (n.task_id) setDetailTaskId(n.task_id);
+                      }}
+                      className={`px-5 py-3.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 ${
+                        n.is_read === 0 ? "bg-blue-50/50" : ""
+                      }`}
+                    >
+                      <div>
+                        <p className="text-sm text-slate-800">{n.message}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {new Date(n.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                      {n.is_read === 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#0263b7] text-white text-[10px] font-bold">
+                          New
+                        </span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== DEADLINES TAB ==================== */}
+          {activeTab === "deadlines" && (
+            <DeadlinesView
+              tasks={tasks}
+              onOpenTask={(id) => setDetailTaskId(id)}
+            />
+          )}
+
+          {/* ==================== MARK ATTENDANCE TAB ==================== */}
+          {activeTab === "attendance" && (
+            <AttendanceView
+              currentUser={initialUser}
+              users={users}
+              onNotify={(msg) => showToast(msg)}
+            />
+          )}
+
+          {/* ==================== COMMENTS & FILES TAB ==================== */}
+          {activeTab === "files" && (
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200">
+                <h2 className="text-lg font-bold text-slate-900">
+                  Shared Files & Task Resources
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Click any task to upload, download, or copy shareable file
+                  links.
+                </p>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {(tasksWithFiles.length > 0 ? tasksWithFiles : tasks).map(
+                  (t) => (
+                    <div
+                      key={t.id}
+                      className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50"
+                    >
+                      <div>
+                        <button
+                          onClick={() => setDetailTaskId(t.id)}
+                          className="text-sm font-semibold text-slate-900 hover:text-[#0263b7] cursor-pointer"
+                        >
+                          {t.title}
+                        </button>
+                        <p className="text-xs text-slate-500">
+                          {t.file_count} file(s) • {t.link_count} shared link(s)
+                          • {t.comment_count} comment(s)
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setDetailTaskId(t.id)}
+                        className="px-3 py-1.5 rounded-lg bg-[#0263b7] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Open Files & Share
+                      </button>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ==================== PROJECTS TAB (screenshot 4) ==================== */}
+          {activeTab === "projects" && isAdmin && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-slate-900">
+                  All Projects
+                </h2>
+                <form
+                  onSubmit={handleCreateProject}
+                  className="flex flex-wrap gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    placeholder="Project name..."
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={newProjectDesc}
+                    onChange={(e) => setNewProjectDesc(e.target.value)}
+                    placeholder="Description..."
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Create New Project
+                  </button>
+                </form>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
+                      <th className="px-4 py-3">Name</th>
+                      <th className="px-4 py-3">Description</th>
+                      <th className="px-4 py-3">Start Date</th>
+                      <th className="px-4 py-3">End Date</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {projects.map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-3 font-semibold text-slate-900">
+                          {p.name}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {p.description || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {p.start_date || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {p.end_date || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            onClick={() => handleDeleteProject(p.id)}
+                            className="p-1.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== USER MANAGEMENT TAB (screenshot 5) ==================== */}
+          {activeTab === "users" && isAdmin && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">
+                  User Management ({users.length})
+                </h2>
+                <button
+                  onClick={() => setAddUserOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Add User
+                </button>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
+                        <th className="px-4 py-3">Name</th>
+                        <th className="px-4 py-3">Email</th>
+                        {isSuperAdmin && (
+                          <th className="px-4 py-3">Organization</th>
+                        )}
+                        <th className="px-4 py-3">Role</th>
+                        <th className="px-4 py-3">Department</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Tasks</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {users.map((u) => (
+                        <tr key={u.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 font-semibold text-slate-900">
+                            {u.name}
+                          </td>
+                          <td className="px-4 py-3 text-slate-600">
+                            {u.email}
+                          </td>
+                          {isSuperAdmin && (
+                            <td className="px-4 py-3 text-slate-700 font-medium">
+                              {u.organization_name || "Platform"}
+                            </td>
+                          )}
+                          <td className="px-4 py-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                u.role === "Admin"
+                                  ? "bg-blue-50 text-[#0263b7]"
+                                  : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-600">
+                            {u.department || "—"}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                u.status === "Active"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {u.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-medium text-slate-700">
+                            {u.task_count ?? 0}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {u.id !== initialUser.id && (
+                              <button
+                                onClick={() => handleToggleUserStatus(u)}
+                                className="px-2.5 py-1 rounded bg-[#0263b7] text-white font-semibold hover:bg-[#025197] cursor-pointer"
+                              >
+                                {u.status === "Active"
+                                  ? "Deactivate"
+                                  : "Activate"}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ==================== ORGANIZATIONS TAB (SuperAdmin Only) ==================== */}
+          {activeTab === "organizations" && isSuperAdmin && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Create Organization & Assign Admin
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Give any organization (e.g. CrawlBytes, client teams) their
+                    own isolated task management workspace and admin login.
+                  </p>
+                </div>
+                <form
+                  onSubmit={handleCreateOrganization}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-center"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    placeholder="Organization Name *"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <label className="flex items-center justify-center gap-1.5 px-3 py-2 border border-dashed border-slate-300 hover:border-[#0263b7] rounded-lg text-xs text-slate-600 cursor-pointer bg-slate-50">
+                    {orgLogoUrl ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={orgLogoUrl}
+                          alt="Logo preview"
+                          className="w-4 h-4 rounded object-cover"
+                        />
+                        <span className="truncate text-[#0263b7] font-semibold">
+                          Logo Selected
+                        </span>
+                      </>
+                    ) : (
+                      <span>Upload Logo (optional)</span>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleLogoFileSelect(e, (url) => setOrgLogoUrl(url))
+                      }
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={orgAdminName}
+                    onChange={(e) => setOrgAdminName(e.target.value)}
+                    placeholder="Admin Name (optional)"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="email"
+                    value={orgAdminEmail}
+                    onChange={(e) => setOrgAdminEmail(e.target.value)}
+                    placeholder="Admin Email (optional)"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <input
+                    type="password"
+                    value={orgAdminPassword}
+                    onChange={(e) => setOrgAdminPassword(e.target.value)}
+                    placeholder="Admin Password (min 6)"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create Org
+                  </button>
+                </form>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
+                        <th className="px-4 py-3">Organization</th>
+                        <th className="px-4 py-3">Slug</th>
+                        <th className="px-4 py-3">Users</th>
+                        <th className="px-4 py-3">Projects</th>
+                        <th className="px-4 py-3">Tasks</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {organizations.map((org) => (
+                        <tr key={org.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 font-bold text-slate-900">
+                            <div className="flex items-center gap-2.5">
+                              {org.logo_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={org.logo_url}
+                                  alt={org.name}
+                                  className="w-7 h-7 rounded-md object-cover border border-slate-200"
+                                />
+                              ) : (
+                                <div className="w-7 h-7 rounded-md bg-slate-100 text-slate-500 flex items-center justify-center text-[10px] font-bold">
+                                  {org.name.slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                              <span>{org.name}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-slate-500">
+                            {org.slug}
+                          </td>
+                          <td className="px-4 py-3 font-medium">
+                            {org.user_count ?? 0}
+                          </td>
+                          <td className="px-4 py-3 font-medium">
+                            {org.project_count ?? 0}
+                          </td>
+                          <td className="px-4 py-3 font-medium">
+                            {org.task_count ?? 0}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                org.status === "Active"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {org.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() =>
+                                  setEditingOrg({
+                                    id: org.id,
+                                    name: org.name,
+                                    logo_url: org.logo_url || "",
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200 cursor-pointer"
+                              >
+                                Edit Logo/Name
+                              </button>
+                              <button
+                                onClick={() => handleToggleOrgStatus(org)}
+                                className="px-2.5 py-1 rounded bg-[#0263b7] text-white font-semibold hover:bg-[#025197] cursor-pointer"
+                              >
+                                {org.status === "Active"
+                                  ? "Deactivate"
+                                  : "Activate"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Modals */}
+      {taskModalOpen && isAdmin && (
+        <TaskFormModal
+          task={editingTask}
+          projects={projects}
+          users={users}
+          onClose={() => {
+            setTaskModalOpen(false);
+            setEditingTask(null);
+          }}
+          onSaved={(msg) => {
+            setTaskModalOpen(false);
+            setEditingTask(null);
+            showToast(msg);
+            fetchAll();
+          }}
+        />
+      )}
+
+      {detailTaskId !== null && (
+        <TaskDetailModal
+          taskId={detailTaskId}
+          currentUserRole={initialUser.role}
+          onClose={() => setDetailTaskId(null)}
+          onUpdated={(msg) => {
+            showToast(msg);
+            fetchAll();
+          }}
+        />
+      )}
+
+      {addUserOpen && isAdmin && (
+        <AddUserModal
+          isSuperAdmin={isSuperAdmin}
+          organizations={organizations}
+          onClose={() => setAddUserOpen(false)}
+          onCreated={(msg) => {
+            setAddUserOpen(false);
+            showToast(msg);
+            fetchAll();
+          }}
+        />
+      )}
+
+      {editingOrg && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+              <h2 className="text-base font-bold text-slate-900">
+                Edit Organization Name & Logo
+              </h2>
+              <button
+                onClick={() => setEditingOrg(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveOrgEdit} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Organization Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingOrg.name}
+                  onChange={(e) =>
+                    setEditingOrg({ ...editingOrg, name: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Logo Image (Upload or Paste URL)
+                </label>
+                <div className="flex items-center gap-3 mb-2">
+                  {editingOrg.logo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={editingOrg.logo_url}
+                      alt="Preview"
+                      className="w-12 h-12 rounded-xl object-cover border border-slate-200"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center text-xs font-bold">
+                      Logo
+                    </div>
+                  )}
+                  <label className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+                    Choose Image
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        handleLogoFileSelect(e, (url) =>
+                          setEditingOrg((prev) =>
+                            prev ? { ...prev, logo_url: url } : null
+                          )
+                        )
+                      }
+                    />
+                  </label>
+                  {editingOrg.logo_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingOrg({ ...editingOrg, logo_url: "" })
+                      }
+                      className="text-xs text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={editingOrg.logo_url}
+                  onChange={(e) =>
+                    setEditingOrg({ ...editingOrg, logo_url: e.target.value })
+                  }
+                  placeholder="https://example.com/logo.png"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-xs"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingOrg(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {kpiModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-[#0263b7] text-white">
+              <div>
+                <h2 className="text-base font-bold">{kpiModal.title}</h2>
+                <p className="text-xs text-blue-100">
+                  {kpiModal.items.length} task(s) found
+                </p>
+              </div>
+              <button
+                onClick={() => setKpiModal(null)}
+                className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {kpiModal.items.length === 0 ? (
+                <p className="text-center text-sm text-slate-500 py-10">
+                  No tasks in this category right now.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500 uppercase tracking-wider">
+                        <th className="py-2.5 px-3">Title</th>
+                        <th className="py-2.5 px-3">Project</th>
+                        <th className="py-2.5 px-3">Assignee</th>
+                        <th className="py-2.5 px-3">Priority</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3">Deadline</th>
+                        <th className="py-2.5 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {kpiModal.items.map((t) => (
+                        <tr key={t.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-semibold text-slate-900">
+                            {t.title}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {t.project_name || "General"}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">
+                            {t.assignee_name || "Unassigned"}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <PriorityBadge priority={t.priority} />
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <StatusBadge status={t.status} />
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                            {t.deadline || "—"}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              onClick={() => {
+                                setKpiModal(null);
+                                setDetailTaskId(t.id);
+                              }}
+                              className="px-2.5 py-1 rounded bg-[#0263b7] text-white font-semibold hover:bg-[#025197] cursor-pointer"
+                            >
+                              Open
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+              <button
+                onClick={() => {
+                  if (kpiModal.filterType === "Overdue") {
+                    setQuickFilter("overdue");
+                    setStatusFilter("All");
+                  } else {
+                    setQuickFilter("all");
+                    setStatusFilter(kpiModal.filterType);
+                  }
+                  setKpiModal(null);
+                  setActiveTab("tasks");
+                }}
+                className="text-xs font-semibold text-[#0263b7] hover:underline cursor-pointer"
+              >
+                Open in Tasks Table →
+              </button>
+              <button
+                onClick={() => setKpiModal(null)}
+                className="px-4 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,178 @@
+import { NextRequest, NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { ensureDbInitialized } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth";
+
+export async function GET() {
+  const session = await getSessionUser();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const db = await ensureDbInitialized();
+  const isSuper = session.role === "SuperAdmin";
+  const res = await db.execute({
+    sql: `
+      SELECT
+        u.id, u.name, u.email, u.role, u.status, u.department, u.organization_id, u.created_at,
+        o.name AS organization_name,
+        COUNT(t.id) as task_count
+      FROM users u
+      LEFT JOIN organizations o ON o.id = u.organization_id
+      LEFT JOIN tasks t ON t.assigned_to = u.id
+      ${isSuper ? "" : "WHERE u.organization_id = ? AND u.role != 'SuperAdmin'"}
+      GROUP BY u.id
+      ORDER BY u.id ASC
+    `,
+    args: isSuper ? [] : [session.organization_id || 1],
+  });
+
+  const users = res.rows.map((r) => ({
+    id: Number(r.id),
+    name: String(r.name),
+    email: String(r.email),
+    role: String(r.role),
+    status: String(r.status),
+    department: r.department ? String(r.department) : null,
+    organization_id: r.organization_id ? Number(r.organization_id) : null,
+    organization_name: r.organization_name ? String(r.organization_name) : null,
+    created_at: String(r.created_at),
+    task_count: Number(r.task_count ?? 0),
+  }));
+
+  return NextResponse.json({ users });
+}
+
+export async function POST(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+    return NextResponse.json(
+      { error: "Only Admins can add users." },
+      { status: 403 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const role =
+      body.role === "Admin"
+        ? "Admin"
+        : body.role === "SuperAdmin" && session.role === "SuperAdmin"
+          ? "SuperAdmin"
+          : "Employee";
+    const department = String(body.department || "Operations").trim();
+    const organizationId =
+      role === "SuperAdmin"
+        ? null
+        : session.role === "SuperAdmin" && body.organization_id
+          ? Number(body.organization_id)
+          : session.organization_id || 1;
+
+    if (!name || !email || password.length < 6) {
+      return NextResponse.json(
+        { error: "Name, valid email, and password (min 6 chars) are required." },
+        { status: 400 }
+      );
+    }
+
+    const db = await ensureDbInitialized();
+    const existing = await db.execute({
+      sql: "SELECT id FROM users WHERE lower(email) = ? LIMIT 1",
+      args: [email],
+    });
+    if (existing.rows.length > 0) {
+      return NextResponse.json(
+        { error: "A user with this email already exists." },
+        { status: 409 }
+      );
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    const result = await db.execute({
+      sql: "INSERT INTO users (name, email, password, role, status, department, organization_id) VALUES (?, ?, ?, ?, 'Active', ?, ?)",
+      args: [name, email, hash, role, department, organizationId],
+    });
+
+    const newUserId = Number(result.lastInsertRowid);
+    await db.execute({
+      sql: "INSERT INTO notifications (user_id, message, type, read_status, is_read) VALUES (?, ?, 'welcome', 'Unread', 0)",
+      args: [
+        newUserId,
+        `Welcome to TaskFlow, ${name}! Your ${role} account is ready.`,
+      ],
+    });
+
+    return NextResponse.json(
+      {
+        user: {
+          id: newUserId,
+          name,
+          email,
+          role,
+          status: "Active",
+          department,
+          organization_id: organizationId,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error("Create user error:", err);
+    return NextResponse.json(
+      { error: "Failed to create user." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session || (session.role !== "Admin" && session.role !== "SuperAdmin")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const userId = Number(body.id);
+    if (!userId) {
+      return NextResponse.json({ error: "User ID is required." }, { status: 400 });
+    }
+    if (userId === session.id && body.status === "Inactive") {
+      return NextResponse.json(
+        { error: "You cannot deactivate your own account." },
+        { status: 400 }
+      );
+    }
+
+    const db = await ensureDbInitialized();
+    if (body.status && (body.status === "Active" || body.status === "Inactive")) {
+      await db.execute({
+        sql: "UPDATE users SET status = ? WHERE id = ?",
+        args: [body.status, userId],
+      });
+    }
+    if (body.role && (body.role === "Admin" || body.role === "Employee")) {
+      await db.execute({
+        sql: "UPDATE users SET role = ? WHERE id = ?",
+        args: [body.role, userId],
+      });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error("Update user error:", err);
+    return NextResponse.json(
+      { error: "Failed to update user." },
+      { status: 500 }
+    );
+  }
+}

@@ -181,11 +181,22 @@ export default function AttendanceView({
   }
 
   const todayFormatted = new Date().toLocaleDateString("en-US", {
+    timeZone: "Asia/Karachi",
     weekday: "long",
     year: "numeric",
     month: "long",
     day: "numeric",
   });
+
+  function formatTime12h(hhmm: string | null | undefined) {
+    if (!hhmm) return "—";
+    const [hStr, mStr] = hhmm.split(":");
+    const h = Number(hStr);
+    if (Number.isNaN(h)) return hhmm;
+    const ampm = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 || 12;
+    return `${String(h12).padStart(2, "0")}:${mStr} ${ampm}`;
+  }
 
   const selectedUserName =
     users.find((u) => u.id === selectedUserId)?.name || currentUser.name;
@@ -223,24 +234,26 @@ export default function AttendanceView({
             {todayLog ? todayLog.status : "Not marked"}
           </span>
           <span className="text-xs text-slate-600">
-            Check in: <strong>{todayLog?.check_in || "—"}</strong>
+            Check in: <strong>{formatTime12h(todayLog?.check_in)}</strong>
           </span>
           <span className="text-xs text-slate-600">
-            Check out: <strong>{todayLog?.check_out || "—"}</strong>
+            Check out: <strong>{formatTime12h(todayLog?.check_out)}</strong>
           </span>
           <button
             onClick={() => handleCheckInOut("check_in")}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
+            disabled={Boolean(todayLog?.check_in)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0263b7] hover:bg-[#025197] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5" />
-            Check In
+            {todayLog?.check_in ? "Checked In" : "Check In"}
           </button>
           <button
             onClick={() => handleCheckInOut("check_out")}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+            disabled={!todayLog?.check_in || Boolean(todayLog?.check_out)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 text-xs font-semibold cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Check Out
+            {todayLog?.check_out ? "Checked Out" : "Check Out"}
           </button>
         </div>
       </div>
@@ -324,6 +337,7 @@ export default function AttendanceView({
                   <td className="px-3 py-2 text-slate-600">{r.dayName}</td>
                   <td className="px-3 py-2">
                     <select
+                      disabled={!isAdmin}
                       value={r.status}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -333,7 +347,7 @@ export default function AttendanceView({
                           )
                         );
                       }}
-                      className="px-2 py-1 border border-slate-300 rounded text-xs bg-white"
+                      className="px-2 py-1 border border-slate-300 rounded text-xs bg-white disabled:bg-slate-100 disabled:text-slate-600"
                     >
                       <option value="Select">Select</option>
                       <option value="Present">Present</option>
@@ -347,6 +361,7 @@ export default function AttendanceView({
                   <td className="px-3 py-2">
                     <input
                       type="time"
+                      disabled={!isAdmin}
                       value={r.check_in}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -356,12 +371,13 @@ export default function AttendanceView({
                           )
                         );
                       }}
-                      className="px-2 py-1 border border-slate-300 rounded text-xs"
+                      className="px-2 py-1 border border-slate-300 rounded text-xs disabled:bg-slate-100 disabled:text-slate-600"
                     />
                   </td>
                   <td className="px-3 py-2">
                     <input
                       type="time"
+                      disabled={!isAdmin}
                       value={r.check_out}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -371,7 +387,7 @@ export default function AttendanceView({
                           )
                         );
                       }}
-                      className="px-2 py-1 border border-slate-300 rounded text-xs"
+                      className="px-2 py-1 border border-slate-300 rounded text-xs disabled:bg-slate-100 disabled:text-slate-600"
                     />
                   </td>
                   <td className="px-3 py-2">

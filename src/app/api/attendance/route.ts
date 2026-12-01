@@ -2,6 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 
+function getKarachiDateAndTime(): { today: string; nowTime: string } {
+  const now = new Date();
+  const tz = "Asia/Karachi";
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const nowTime = new Intl.DateTimeFormat("en-GB", {
+    timeZone: tz,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(now);
+  return { today, nowTime };
+}
+
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) {
@@ -50,7 +68,7 @@ export async function GET(req: NextRequest) {
     notes: r.notes ? String(r.notes) : "",
   }));
 
-  const today = new Date().toISOString().slice(0, 10);
+  const { today } = getKarachiDateAndTime();
   const todayRes = await db.execute({
     sql: "SELECT * FROM attendance_logs WHERE user_id = ? AND date = ? LIMIT 1",
     args: [session.id, today],
@@ -80,8 +98,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const db = await ensureDbInitialized();
-    const today = new Date().toISOString().slice(0, 10);
-    const nowTime = new Date().toTimeString().slice(0, 5);
+    const { today, nowTime } = getKarachiDateAndTime();
 
     // Quick Check In / Check Out for current user
     if (body.action === "check_in") {
@@ -138,17 +155,31 @@ export async function POST(req: NextRequest) {
     }
 
     const existingRow = await db.execute({
-      sql: "SELECT id FROM attendance_logs WHERE user_id = ? AND date = ? LIMIT 1",
+      sql: "SELECT id, status, check_in, check_out FROM attendance_logs WHERE user_id = ? AND date = ? LIMIT 1",
       args: [targetUserId, date],
     });
     if (existingRow.rows.length > 0) {
-      await db.execute({
-        sql: `UPDATE attendance_logs
-              SET status = ?, check_in = ?, check_out = ?, extra_time = ?, notes = ?
-              WHERE id = ?`,
-        args: [status, checkIn, checkOut, extraTime, notes, Number(existingRow.rows[0].id)],
-      });
+      if (isAdminOrSuper) {
+        await db.execute({
+          sql: `UPDATE attendance_logs
+                SET status = ?, check_in = ?, check_out = ?, extra_time = ?, notes = ?
+                WHERE id = ?`,
+          args: [status, checkIn, checkOut, extraTime, notes, Number(existingRow.rows[0].id)],
+        });
+      } else {
+        // Employees cannot alter recorded check_in, check_out, or status manually
+        await db.execute({
+          sql: `UPDATE attendance_logs SET extra_time = ?, notes = ? WHERE id = ?`,
+          args: [extraTime, notes, Number(existingRow.rows[0].id)],
+        });
+      }
     } else {
+      if (!isAdminOrSuper) {
+        return NextResponse.json(
+          { error: "Please use Check In / Check Out buttons to record attendance." },
+          { status: 403 }
+        );
+      }
       await db.execute({
         sql: `INSERT INTO attendance_logs (user_id, organization_id, date, status, check_in, check_out, extra_time, notes)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

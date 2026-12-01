@@ -123,6 +123,19 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (session.role !== "SuperAdmin") {
+        const pCheck = await db.execute({
+          sql: "SELECT organization_id FROM projects WHERE id = ? LIMIT 1",
+          args: [projectId],
+        });
+        if (
+          !pCheck.rows[0] ||
+          Number(pCheck.rows[0].organization_id) !== session.organization_id
+        ) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      }
+
       let fileName: string | null = null;
       let filePath: string | null = null;
       let fileSize = 0;
@@ -175,6 +188,18 @@ export async function POST(req: NextRequest) {
           { error: "Project ID required" },
           { status: 400 }
         );
+      }
+      if (session.role !== "SuperAdmin") {
+        const pCheck = await db.execute({
+          sql: "SELECT organization_id FROM projects WHERE id = ? LIMIT 1",
+          args: [projectId],
+        });
+        if (
+          !pCheck.rows[0] ||
+          Number(pCheck.rows[0].organization_id) !== session.organization_id
+        ) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
       }
 
       const existingMeta = await db.execute({
@@ -236,6 +261,18 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (session.role !== "SuperAdmin") {
+      const pCheck = await db.execute({
+        sql: "SELECT organization_id FROM projects WHERE id = ? LIMIT 1",
+        args: [projectId],
+      });
+      if (
+        !pCheck.rows[0] ||
+        Number(pCheck.rows[0].organization_id) !== session.organization_id
+      ) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
 
     const res = await db.execute({
       sql: `INSERT INTO project_resources (project_id, title, url, category, description, created_by)
@@ -268,6 +305,28 @@ export async function DELETE(req: NextRequest) {
   }
 
   const db = await ensureDbInitialized();
+  const resRow = await db.execute({
+    sql: `SELECT pr.created_by, p.organization_id
+          FROM project_resources pr
+          JOIN projects p ON p.id = pr.project_id
+          WHERE pr.id = ? LIMIT 1`,
+    args: [id],
+  });
+  const resource = resRow.rows[0];
+  if (!resource) {
+    return NextResponse.json({ error: "Resource not found" }, { status: 404 });
+  }
+  if (session.role !== "SuperAdmin") {
+    if (Number(resource.organization_id) !== session.organization_id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (
+      session.role !== "Admin" &&
+      Number(resource.created_by) !== session.id
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+  }
   await db.execute({
     sql: "DELETE FROM project_resources WHERE id = ?",
     args: [id],

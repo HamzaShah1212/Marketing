@@ -39,6 +39,13 @@ export async function GET(
   if (!isAdminOrSuper && Number(fileRow.assigned_to) !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  if (
+    session.role === "Admin" &&
+    session.organization_id &&
+    Number(fileRow.organization_id) !== session.organization_id
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
     const fileNameOnly = path.basename(String(fileRow.file_path));
@@ -61,11 +68,13 @@ export async function GET(
         ? extMimeMap[ext]
         : storedMime;
 
+    const isSafeInline = inline && ext !== ".svg";
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type": mimeType,
-        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${encodeURIComponent(fileName)}"`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `${isSafeInline ? "inline" : "attachment"}; filename="${encodeURIComponent(fileName)}"`,
       },
     });
   } catch {

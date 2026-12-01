@@ -143,7 +143,9 @@ export async function DELETE(
 
   const db = await ensureDbInitialized();
   const fileRes = await db.execute({
-    sql: "SELECT * FROM task_files WHERE id = ? AND task_id = ? LIMIT 1",
+    sql: `SELECT tf.*, t.organization_id FROM task_files tf
+          JOIN tasks t ON t.id = tf.task_id
+          WHERE tf.id = ? AND tf.task_id = ? LIMIT 1`,
     args: [fileId, taskId],
   });
   const fileRow = fileRes.rows[0];
@@ -151,8 +153,19 @@ export async function DELETE(
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  if (session.role !== "Admin" && Number(fileRow.uploaded_by) !== session.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (session.role !== "SuperAdmin") {
+    if (
+      session.organization_id &&
+      Number(fileRow.organization_id) !== session.organization_id
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (
+      session.role !== "Admin" &&
+      Number(fileRow.uploaded_by) !== session.id
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
   }
 
   const fileNameOnly = path.basename(String(fileRow.file_path));

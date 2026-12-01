@@ -154,6 +154,23 @@ export async function PATCH(req: NextRequest) {
     }
 
     const db = await ensureDbInitialized();
+    const targetRes = await db.execute({
+      sql: "SELECT id, role, organization_id FROM users WHERE id = ? LIMIT 1",
+      args: [userId],
+    });
+    const targetUser = targetRes.rows[0];
+    if (!targetUser) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+    if (session.role !== "SuperAdmin") {
+      if (
+        String(targetUser.role) === "SuperAdmin" ||
+        Number(targetUser.organization_id) !== session.organization_id
+      ) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
+
     if (body.status && (body.status === "Active" || body.status === "Inactive")) {
       await db.execute({
         sql: "UPDATE users SET status = ? WHERE id = ?",

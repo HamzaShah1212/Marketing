@@ -46,11 +46,13 @@ export async function GET(
     const fileName = String(row.attachment_name || "attachment");
     const mimeType = String(row.attachment_mime || "application/octet-stream");
 
+    const isSafeInline = inline && !fileName.toLowerCase().endsWith(".svg");
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type": mimeType,
-        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${encodeURIComponent(fileName)}"`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `${isSafeInline ? "inline" : "attachment"}; filename="${encodeURIComponent(fileName)}"`,
       },
     });
   } catch {

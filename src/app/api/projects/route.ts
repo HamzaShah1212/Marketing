@@ -95,6 +95,18 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Project ID required" }, { status: 400 });
   }
   const db = await ensureDbInitialized();
+  if (session.role !== "SuperAdmin") {
+    const projRes = await db.execute({
+      sql: "SELECT organization_id FROM projects WHERE id = ? LIMIT 1",
+      args: [id],
+    });
+    if (
+      !projRes.rows[0] ||
+      Number(projRes.rows[0].organization_id) !== session.organization_id
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+  }
   await db.execute({ sql: "DELETE FROM projects WHERE id = ?", args: [id] });
   return NextResponse.json({ success: true });
 }

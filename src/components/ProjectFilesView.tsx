@@ -233,13 +233,15 @@ export default function ProjectFilesView({
               ))}
             </select>
           </div>
-          <button
-            onClick={() => setAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add Link / File
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => setAddModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Add Link / File
+            </button>
+          )}
         </div>
       </div>
 
@@ -527,13 +529,15 @@ export default function ProjectFilesView({
                                 )}
                               </button>
                             )}
-                            <button
-                              onClick={() => handleDelete(r.id)}
-                              title="Delete"
-                              className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {isAdmin && (
+                              <button
+                                onClick={() => handleDelete(r.id)}
+                                title="Delete"
+                                className="p-1.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

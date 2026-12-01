@@ -102,6 +102,12 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+    return NextResponse.json(
+      { error: "Only Admins can add or modify project files." },
+      { status: 403 }
+    );
+  }
 
   try {
     const contentType = req.headers.get("content-type") || "";
@@ -297,6 +303,12 @@ export async function DELETE(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+    return NextResponse.json(
+      { error: "Only Admins can delete project files." },
+      { status: 403 }
+    );
   }
 
   const id = Number(new URL(req.url).searchParams.get("id") || 0);

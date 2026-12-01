@@ -38,6 +38,7 @@ export default function TaskFormModal({
   const [sharedLinks, setSharedLinks] = useState<{ title: string; url: string }[]>([]);
   const [linkTitle, setLinkTitle] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
+  const [deptFilter, setDeptFilter] = useState("All");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -123,8 +124,18 @@ export default function TaskFormModal({
   }
 
   const activeUsers = users.filter(
-    (u) => u.status === "Active" && u.role !== "SuperAdmin"
+    (u) =>
+      u.status === "Active" &&
+      u.role !== "SuperAdmin" &&
+      (deptFilter === "All" || (u.department || "Operations") === deptFilter)
   );
+  const departments = Array.from(
+    new Set(
+      users
+        .filter((u) => u.status === "Active" && u.role !== "SuperAdmin")
+        .map((u) => u.department || "Operations")
+    )
+  ).sort();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
@@ -195,9 +206,25 @@ export default function TaskFormModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Assign To (Notifies User)
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-sm font-medium text-slate-700">
+                  Assign To (Notifies User)
+                </label>
+                {departments.length > 1 && (
+                  <select
+                    value={deptFilter}
+                    onChange={(e) => setDeptFilter(e.target.value)}
+                    className="px-2 py-0.5 border border-slate-200 rounded text-[11px] bg-slate-50 text-slate-600"
+                  >
+                    <option value="All">All Departments</option>
+                    {departments.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
               <select
                 value={assignedTo}
                 onChange={(e) => setAssignedTo(e.target.value)}
@@ -206,7 +233,7 @@ export default function TaskFormModal({
                 <option value="">Unassigned</option>
                 {activeUsers.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.role}
+                    {u.name} ({u.role} • {u.department || "Operations"}
                     {u.organization_name ? ` • ${u.organization_name}` : ""})
                   </option>
                 ))}

@@ -90,6 +90,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [priorityFilter, setPriorityFilter] = useState("All");
   const [projectFilter, setProjectFilter] = useState("All");
   const [assigneeFilter, setAssigneeFilter] = useState("All");
+  const [orgFilter, setOrgFilter] = useState("All");
+  const [deptFilter, setDeptFilter] = useState("All");
   const [quickFilter, setQuickFilter] = useState<
     "all" | "overdue" | "awaiting"
   >("all");
@@ -551,6 +553,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
+      if (orgFilter !== "All" && String(t.organization_id) !== orgFilter)
+        return false;
       if (statusFilter !== "All" && t.status !== statusFilter) return false;
       if (priorityFilter !== "All" && t.priority !== priorityFilter)
         return false;
@@ -582,6 +586,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     });
   }, [
     assigneeFilter,
+    orgFilter,
     priorityFilter,
     projectFilter,
     quickFilter,
@@ -1189,6 +1194,21 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               {/* Filter Bar */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
                 <div className="flex flex-wrap gap-2.5">
+                  {isSuperAdmin && (
+                    <select
+                      value={orgFilter}
+                      onChange={(e) => setOrgFilter(e.target.value)}
+                      className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-semibold"
+                    >
+                      <option value="All">All Organizations</option>
+                      {organizations.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
                   <select
                     value={projectFilter}
                     onChange={(e) => setProjectFilter(e.target.value)}
@@ -1257,6 +1277,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <button
                     onClick={() => {
                       setSearch("");
+                      setOrgFilter("All");
                       setStatusFilter("All");
                       setPriorityFilter("All");
                       setProjectFilter("All");
@@ -1312,6 +1333,9 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       <thead>
                         <tr className="bg-[#0263b7] text-white text-[11px] font-bold uppercase tracking-wider">
                           <th className="px-4 py-3">Title</th>
+                          {isSuperAdmin && (
+                            <th className="px-4 py-3">Organization</th>
+                          )}
                           <th className="px-4 py-3">Project</th>
                           <th className="px-4 py-3">Assigned To</th>
                           <th className="px-4 py-3">Assigned By</th>
@@ -1346,6 +1370,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                   {t.title}
                                 </button>
                               </td>
+                              {isSuperAdmin && (
+                                <td className="px-4 py-3 text-slate-700 font-medium">
+                                  {t.organization_name || "Platform"}
+                                </td>
+                              )}
                               <td className="px-4 py-3 text-slate-600">
                                 {t.project_name || "General"}
                               </td>
@@ -1686,20 +1715,38 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           {/* ==================== USER MANAGEMENT TAB (screenshot 5) ==================== */}
           {activeTab === "users" && isAdmin && (
             <div className="space-y-4">
-              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex items-center justify-between">
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-bold text-slate-900">
                   User Management ({users.length})
                 </h2>
-                <button
-                  onClick={() => {
-                    setEditingUser(null);
-                    setAddUserOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  Add User
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select
+                    value={deptFilter}
+                    onChange={(e) => setDeptFilter(e.target.value)}
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-semibold"
+                  >
+                    <option value="All">All Departments</option>
+                    {Array.from(
+                      new Set(users.map((u) => u.department || "Operations"))
+                    )
+                      .sort()
+                      .map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    onClick={() => {
+                      setEditingUser(null);
+                      setAddUserOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Add User
+                  </button>
+                </div>
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -1720,7 +1767,13 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {users.map((u) => (
+                      {users
+                        .filter(
+                          (u) =>
+                            deptFilter === "All" ||
+                            (u.department || "Operations") === deptFilter
+                        )
+                        .map((u) => (
                         <tr key={u.id} className="hover:bg-slate-50">
                           <td className="px-4 py-3 font-semibold text-slate-900">
                             {u.name}
@@ -1943,6 +1996,15 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => {
+                                  setOrgFilter(String(org.id));
+                                  setActiveTab("tasks");
+                                }}
+                                className="px-2.5 py-1 rounded bg-blue-50 text-[#0263b7] font-semibold hover:bg-blue-100 cursor-pointer"
+                              >
+                                View Tasks
+                              </button>
                               <button
                                 onClick={() =>
                                   setEditingOrg({

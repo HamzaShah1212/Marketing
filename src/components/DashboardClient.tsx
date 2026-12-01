@@ -312,6 +312,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/login";
   }
 

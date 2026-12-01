@@ -85,25 +85,40 @@ export async function POST(req: NextRequest) {
 
     // Quick Check In / Check Out for current user
     if (body.action === "check_in") {
-      await db.execute({
-        sql: `INSERT INTO attendance_logs (user_id, organization_id, date, status, check_in)
-              VALUES (?, ?, ?, 'Present', ?)
-              ON CONFLICT(user_id, date) DO UPDATE SET
-                status = 'Present',
-                check_in = COALESCE(attendance_logs.check_in, excluded.check_in)`,
-        args: [session.id, session.organization_id, today, nowTime],
+      const existing = await db.execute({
+        sql: "SELECT id, check_in FROM attendance_logs WHERE user_id = ? AND date = ? LIMIT 1",
+        args: [session.id, today],
       });
+      if (existing.rows.length > 0) {
+        await db.execute({
+          sql: "UPDATE attendance_logs SET status = 'Present', check_in = COALESCE(check_in, ?) WHERE id = ?",
+          args: [nowTime, Number(existing.rows[0].id)],
+        });
+      } else {
+        await db.execute({
+          sql: "INSERT INTO attendance_logs (user_id, organization_id, date, status, check_in) VALUES (?, ?, ?, 'Present', ?)",
+          args: [session.id, session.organization_id, today, nowTime],
+        });
+      }
       return NextResponse.json({ success: true, check_in: nowTime });
     }
 
     if (body.action === "check_out") {
-      await db.execute({
-        sql: `INSERT INTO attendance_logs (user_id, organization_id, date, status, check_out)
-              VALUES (?, ?, ?, 'Present', ?)
-              ON CONFLICT(user_id, date) DO UPDATE SET
-                check_out = excluded.check_out`,
-        args: [session.id, session.organization_id, today, nowTime],
+      const existing = await db.execute({
+        sql: "SELECT id FROM attendance_logs WHERE user_id = ? AND date = ? LIMIT 1",
+        args: [session.id, today],
       });
+      if (existing.rows.length > 0) {
+        await db.execute({
+          sql: "UPDATE attendance_logs SET check_out = ? WHERE id = ?",
+          args: [nowTime, Number(existing.rows[0].id)],
+        });
+      } else {
+        await db.execute({
+          sql: "INSERT INTO attendance_logs (user_id, organization_id, date, status, check_out) VALUES (?, ?, ?, 'Present', ?)",
+          args: [session.id, session.organization_id, today, nowTime],
+        });
+      }
       return NextResponse.json({ success: true, check_out: nowTime });
     }
 
@@ -122,26 +137,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Date is required." }, { status: 400 });
     }
 
-    await db.execute({
-      sql: `INSERT INTO attendance_logs (user_id, organization_id, date, status, check_in, check_out, extra_time, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, date) DO UPDATE SET
-              status = excluded.status,
-              check_in = excluded.check_in,
-              check_out = excluded.check_out,
-              extra_time = excluded.extra_time,
-              notes = excluded.notes`,
-      args: [
-        targetUserId,
-        session.organization_id,
-        date,
-        status,
-        checkIn,
-        checkOut,
-        extraTime,
-        notes,
-      ],
+    const existingRow = await db.execute({
+      sql: "SELECT id FROM attendance_logs WHERE user_id = ? AND date = ? LIMIT 1",
+      args: [targetUserId, date],
     });
+    if (existingRow.rows.length > 0) {
+      await db.execute({
+        sql: `UPDATE attendance_logs
+              SET status = ?, check_in = ?, check_out = ?, extra_time = ?, notes = ?
+              WHERE id = ?`,
+        args: [status, checkIn, checkOut, extraTime, notes, Number(existingRow.rows[0].id)],
+      });
+    } else {
+      await db.execute({
+        sql: `INSERT INTO attendance_logs (user_id, organization_id, date, status, check_in, check_out, extra_time, notes)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          targetUserId,
+          session.organization_id,
+          date,
+          status,
+          checkIn,
+          checkOut,
+          extraTime,
+          notes,
+        ],
+      });
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {

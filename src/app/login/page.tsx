@@ -25,6 +25,7 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/";
     } catch {
       setError("Network error. Please try again.");

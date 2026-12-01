@@ -177,33 +177,48 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      await db.execute({
-        sql: `INSERT INTO project_meta (project_id, main_drive_link, figma_link, docs_link, repo_link, scope_summary, tech_stack, primary_color, secondary_color, accent_color, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-              ON CONFLICT(project_id) DO UPDATE SET
-                main_drive_link = excluded.main_drive_link,
-                figma_link = excluded.figma_link,
-                docs_link = excluded.docs_link,
-                repo_link = excluded.repo_link,
-                scope_summary = excluded.scope_summary,
-                tech_stack = excluded.tech_stack,
-                primary_color = excluded.primary_color,
-                secondary_color = excluded.secondary_color,
-                accent_color = excluded.accent_color,
-                updated_at = datetime('now')`,
-        args: [
-          projectId,
-          body.main_drive_link || null,
-          body.figma_link || null,
-          body.docs_link || null,
-          body.repo_link || null,
-          body.scope_summary || null,
-          body.tech_stack || null,
-          body.primary_color || "#0263b7",
-          body.secondary_color || "#0ea5e9",
-          body.accent_color || "#10b981",
-        ],
+      const existingMeta = await db.execute({
+        sql: "SELECT id FROM project_meta WHERE project_id = ? LIMIT 1",
+        args: [projectId],
       });
+      if (existingMeta.rows.length > 0) {
+        await db.execute({
+          sql: `UPDATE project_meta
+                SET main_drive_link = ?, figma_link = ?, docs_link = ?, repo_link = ?,
+                    scope_summary = ?, tech_stack = ?, primary_color = ?, secondary_color = ?,
+                    accent_color = ?, updated_at = datetime('now')
+                WHERE project_id = ?`,
+          args: [
+            body.main_drive_link || null,
+            body.figma_link || null,
+            body.docs_link || null,
+            body.repo_link || null,
+            body.scope_summary || null,
+            body.tech_stack || null,
+            body.primary_color || "#0263b7",
+            body.secondary_color || "#0ea5e9",
+            body.accent_color || "#10b981",
+            projectId,
+          ],
+        });
+      } else {
+        await db.execute({
+          sql: `INSERT INTO project_meta (project_id, main_drive_link, figma_link, docs_link, repo_link, scope_summary, tech_stack, primary_color, secondary_color, accent_color, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+          args: [
+            projectId,
+            body.main_drive_link || null,
+            body.figma_link || null,
+            body.docs_link || null,
+            body.repo_link || null,
+            body.scope_summary || null,
+            body.tech_stack || null,
+            body.primary_color || "#0263b7",
+            body.secondary_color || "#0ea5e9",
+            body.accent_color || "#10b981",
+          ],
+        });
+      }
 
       return NextResponse.json({ success: true });
     }

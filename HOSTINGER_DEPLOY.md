@@ -1,0 +1,44 @@
+# Hostinger + GitHub Deployment Guide
+
+This Next.js application supports **both** **Hostinger MySQL (phpMyAdmin)** and **Turso (`@libsql/client`)** automatically.
+
+---
+
+## 1. Push to GitHub
+Run in your local terminal:
+```bash
+git push -u origin main
+```
+Repository: `https://github.com/HamzaShah1212/Marketing.git`
+
+---
+
+## 2. Connect GitHub to Hostinger (Node.js Hosting)
+1. In **Hostinger hPanel**, go to **Websites → Add Website** (or open your Node.js Web App).
+2. Choose **Import from GitHub** and select `HamzaShah1212/Marketing` (`main` branch).
+3. Set build & start commands:
+   - **Build command**: `npm install && npm run build`
+   - **Start command**: `npm start`
+
+---
+
+## 3. Connect Database (Choose Option A or Option B)
+
+### Option A: Hostinger MySQL (phpMyAdmin)
+1. In **Hostinger hPanel → Databases → Management**, create a new MySQL database and user (visible in **phpMyAdmin**).
+2. In Hostinger **Environment Variables**, add:
+   - `MYSQL_HOST=127.0.0.1` (or the MySQL host shown in hPanel)
+   - `MYSQL_PORT=3306`
+   - `MYSQL_USER=your_mysql_username`
+   - `MYSQL_PASSWORD=your_mysql_password`
+   - `MYSQL_DATABASE=your_mysql_database_name`
+   - `JWT_SECRET=your-long-random-secret`
+   - `FORCE_HTTPS_COOKIE=true` (when using HTTPS on your custom domain)
+3. On first request, the app **automatically creates all 12 MySQL tables** in your phpMyAdmin database and seeds the **Super Admin** (`superadmin@taskflow.com` / `super123`) and default organization (`CrawlBytes` / `admin@safecity.com` / `admin123`).
+
+### Option B: Turso Cloud
+If `MYSQL_HOST` is not set, the app automatically connects to Turso using:
+- `TURSO_DATABASE_URL=libsql://...`
+- `TURSO_AUTH_TOKEN=...`
+- `JWT_SECRET=your-long-random-secret`
+- `FORCE_HTTPS_COOKIE=true`

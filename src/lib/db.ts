@@ -1,28 +1,107 @@
-import { createClient, type Client } from "@libsql/client";
+import { createClient, type Client, type InArgs } from "@libsql/client";
+import mysql, { type Pool, type ResultSetHeader, type RowDataPacket } from "mysql2/promise";
 import bcrypt from "bcryptjs";
+
+export interface DbQueryResult {
+  rows: Record<string, unknown>[];
+  lastInsertRowid: number | bigint | undefined;
+}
+
+export interface DbClient {
+  execute(
+    input: string | { sql: string; args?: unknown[] }
+  ): Promise<DbQueryResult>;
+}
 
 const globalForDb = globalThis as unknown as {
   tursoClient?: Client;
+  mysqlPool?: Pool;
+  dbClient?: DbClient;
   dbInitialized?: Promise<void>;
 };
 
-export function getDb(): Client {
+function isMySqlConfigured(): boolean {
+  return Boolean(process.env.MYSQL_HOST && process.env.MYSQL_DATABASE);
+}
+
+function createMySqlWrapper(pool: Pool): DbClient {
+  return {
+    async execute(input) {
+      const rawSql = typeof input === "string" ? input : input.sql;
+      const args = typeof input === "string" ? [] : input.args || [];
+      const sql = rawSql.replace(/datetime\('now'\)/gi, "NOW()");
+
+      const [result] = await pool.query(sql, args);
+      if (Array.isArray(result)) {
+        return {
+          rows: result as RowDataPacket[],
+          lastInsertRowid: undefined,
+        };
+      }
+      const header = result as ResultSetHeader;
+      return {
+        rows: [],
+        lastInsertRowid: header.insertId,
+      };
+    },
+  };
+}
+
+function createTursoWrapper(client: Client): DbClient {
+  return {
+    async execute(input) {
+      const res =
+        typeof input === "string"
+          ? await client.execute(input)
+          : await client.execute({
+              sql: input.sql,
+              args: (input.args || []) as InArgs,
+            });
+      return {
+        rows: res.rows as unknown as Record<string, unknown>[],
+        lastInsertRowid: res.lastInsertRowid,
+      };
+    },
+  };
+}
+
+export function getDb(): DbClient {
+  if (globalForDb.dbClient) return globalForDb.dbClient;
+
+  if (isMySqlConfigured()) {
+    if (!globalForDb.mysqlPool) {
+      globalForDb.mysqlPool = mysql.createPool({
+        host: process.env.MYSQL_HOST,
+        port: Number(process.env.MYSQL_PORT || 3306),
+        user: process.env.MYSQL_USER,
+        password: process.env.MYSQL_PASSWORD,
+        database: process.env.MYSQL_DATABASE,
+        waitForConnections: true,
+        connectionLimit: 10,
+        dateStrings: true,
+      });
+    }
+    globalForDb.dbClient = createMySqlWrapper(globalForDb.mysqlPool);
+    return globalForDb.dbClient;
+  }
+
   if (!globalForDb.tursoClient) {
     const url = process.env.TURSO_DATABASE_URL || "file:./local.db";
     const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
-
-    globalForDb.tursoClient = createClient({
-      url,
-      authToken,
-    });
+    globalForDb.tursoClient = createClient({ url, authToken });
   }
-  return globalForDb.tursoClient;
+  globalForDb.dbClient = createTursoWrapper(globalForDb.tursoClient);
+  return globalForDb.dbClient;
 }
 
-export async function ensureDbInitialized(): Promise<Client> {
+export async function ensureDbInitialized(): Promise<DbClient> {
   const db = getDb();
   if (!globalForDb.dbInitialized) {
-    globalForDb.dbInitialized = initSchemaAndSeed(db).catch((err) => {
+    const initFn = isMySqlConfigured()
+      ? initMySqlSchemaAndSeed(db)
+      : initTursoSchemaAndSeed(globalForDb.tursoClient!, db);
+
+    globalForDb.dbInitialized = initFn.catch((err) => {
       globalForDb.dbInitialized = undefined;
       throw err;
     });
@@ -31,8 +110,189 @@ export async function ensureDbInitialized(): Promise<Client> {
   return db;
 }
 
-async function initSchemaAndSeed(db: Client): Promise<void> {
-  await db.executeMultiple(`
+async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS organizations (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(200) NOT NULL,
+      slug VARCHAR(200) NOT NULL UNIQUE,
+      logo_url LONGTEXT,
+      status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS users (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(150) NOT NULL,
+      email VARCHAR(200) NOT NULL UNIQUE,
+      password VARCHAR(255) NOT NULL,
+      role ENUM('SuperAdmin', 'Admin', 'Employee') NOT NULL DEFAULT 'Employee',
+      status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
+      department VARCHAR(150) DEFAULT 'Operations',
+      organization_id INT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS projects (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(200) NOT NULL,
+      description TEXT,
+      start_date VARCHAR(30),
+      end_date VARCHAR(30),
+      organization_id INT NULL,
+      created_by INT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS tasks (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      organization_id INT NULL,
+      project_id INT NULL,
+      assigned_to INT NULL,
+      title VARCHAR(255) NOT NULL,
+      description TEXT,
+      priority ENUM('Critical', 'High', 'Medium', 'Low') NOT NULL DEFAULT 'Medium',
+      status ENUM('Pending', 'In Progress', 'Completed', 'Paused', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending',
+      deadline VARCHAR(30),
+      created_by INT NULL,
+      assigned_by INT NULL,
+      approved_by INT NULL,
+      approved_at VARCHAR(40),
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+      FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS task_files (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      task_id INT NOT NULL,
+      file_name VARCHAR(255) NOT NULL,
+      file_path VARCHAR(500) NOT NULL,
+      file_size INT DEFAULT 0,
+      mime_type VARCHAR(150) DEFAULT 'application/octet-stream',
+      uploaded_by INT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+      FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS task_shared_links (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      task_id INT NOT NULL,
+      user_id INT NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      url TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS notifications (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      message TEXT NOT NULL,
+      type VARCHAR(50) DEFAULT 'info',
+      task_id INT NULL,
+      read_status ENUM('Unread', 'Read') NOT NULL DEFAULT 'Unread',
+      is_read TINYINT(1) DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS task_comments (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      task_id INT NOT NULL,
+      user_id INT NOT NULL,
+      comment TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS chat_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      sender_id INT NOT NULL,
+      receiver_id INT NOT NULL,
+      message TEXT NOT NULL,
+      attachment_name VARCHAR(255),
+      attachment_path VARCHAR(500),
+      attachment_mime VARCHAR(150),
+      attachment_size INT DEFAULT 0,
+      is_read TINYINT(1) DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS attendance_logs (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      organization_id INT NULL,
+      date VARCHAR(20) NOT NULL,
+      status VARCHAR(50) NOT NULL DEFAULT 'Present',
+      check_in VARCHAR(20),
+      check_out VARCHAR(20),
+      extra_time TINYINT(1) DEFAULT 0,
+      notes TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_user_date (user_id, date),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS project_meta (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      project_id INT NOT NULL UNIQUE,
+      main_drive_link TEXT,
+      figma_link TEXT,
+      docs_link TEXT,
+      repo_link TEXT,
+      scope_summary TEXT,
+      tech_stack TEXT,
+      primary_color VARCHAR(30) DEFAULT '#0263b7',
+      secondary_color VARCHAR(30) DEFAULT '#0ea5e9',
+      accent_color VARCHAR(30) DEFAULT '#10b981',
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS project_resources (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      project_id INT NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      url TEXT,
+      category VARCHAR(50) NOT NULL DEFAULT 'Drive',
+      description TEXT,
+      file_name VARCHAR(255),
+      file_path VARCHAR(500),
+      file_size INT DEFAULT 0,
+      created_by INT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  ];
+
+  for (const sql of statements) {
+    await db.execute(sql);
+  }
+
+  await seedInitialData(db);
+}
+
+async function initTursoSchemaAndSeed(
+  rawClient: Client,
+  db: DbClient
+): Promise<void> {
+  await rawClient.executeMultiple(`
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS organizations (
@@ -204,26 +464,14 @@ async function initSchemaAndSeed(db: Client): Promise<void> {
     );
   `);
 
-  // Ensure default organizations exist
-  const orgCountRes = await db.execute("SELECT COUNT(*) as cnt FROM organizations");
-  if (Number(orgCountRes.rows[0]?.cnt ?? 0) === 0) {
-    await db.execute(`
-      INSERT INTO organizations (id, name, slug, status) VALUES
-      (1, 'CrawlBytes', 'crawlbytes', 'Active'),
-      (2, 'SafeCity', 'safecity', 'Active')
-    `);
-  }
-
-  // Migrate existing tables if upgrading from single-org schema
   const orgCols = await db.execute("PRAGMA table_info(organizations)");
   if (!orgCols.rows.some((r) => r.name === "logo_url")) {
     await db.execute("ALTER TABLE organizations ADD COLUMN logo_url TEXT");
   }
 
   const userCols = await db.execute("PRAGMA table_info(users)");
-  const hasOrgInUsers = userCols.rows.some((r) => r.name === "organization_id");
-  if (!hasOrgInUsers) {
-    await db.executeMultiple(`
+  if (!userCols.rows.some((r) => r.name === "organization_id")) {
+    await rawClient.executeMultiple(`
       PRAGMA foreign_keys = OFF;
       CREATE TABLE users_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -265,7 +513,22 @@ async function initSchemaAndSeed(db: Client): Promise<void> {
     await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_size INTEGER DEFAULT 0");
   }
 
-  // Ensure SuperAdmin exists
+  await seedInitialData(db);
+}
+
+async function seedInitialData(db: DbClient): Promise<void> {
+  const orgCountRes = await db.execute("SELECT COUNT(*) as cnt FROM organizations");
+  if (Number(orgCountRes.rows[0]?.cnt ?? 0) === 0) {
+    await db.execute({
+      sql: `INSERT INTO organizations (name, slug, status) VALUES (?, ?, 'Active')`,
+      args: ["CrawlBytes", "crawlbytes"],
+    });
+    await db.execute({
+      sql: `INSERT INTO organizations (name, slug, status) VALUES (?, ?, 'Active')`,
+      args: ["SafeCity", "safecity"],
+    });
+  }
+
   const superAdminRes = await db.execute(
     "SELECT id FROM users WHERE role = 'SuperAdmin' LIMIT 1"
   );
@@ -283,24 +546,29 @@ async function initSchemaAndSeed(db: Client): Promise<void> {
   );
   if (Number(countRes.rows[0]?.cnt ?? 0) > 0) return;
 
+  const firstOrgRes = await db.execute(
+    "SELECT id FROM organizations ORDER BY id ASC LIMIT 1"
+  );
+  const firstOrgId = Number(firstOrgRes.rows[0]?.id ?? 1);
+
   const adminHash = await bcrypt.hash("admin123", 10);
   const userHash = await bcrypt.hash("user123", 10);
 
   await db.execute({
     sql: `INSERT INTO users (name, email, password, role, status, department, organization_id) VALUES
-      ('CrawlBytes Admin', 'admin@safecity.com', ?, 'Admin', 'Active', 'Management', 1),
-      ('Saif Shah', 'saif@safecity.com', ?, 'Employee', 'Active', 'Creative & Design', 1),
-      ('Mohsin Ali', 'mohsin@safecity.com', ?, 'Employee', 'Active', 'Video & Media', 1),
-      ('Ilyas Khan', 'ilyas@safecity.com', ?, 'Employee', 'Active', 'Digital Marketing', 1),
-      ('SafeCity Admin', 'admin@safecity-org.com', ?, 'Admin', 'Active', 'Operations', 2)`,
-    args: [adminHash, userHash, userHash, userHash, adminHash],
-  });
-
-  await db.execute({
-    sql: `INSERT INTO projects (name, description, start_date, end_date, organization_id, created_by) VALUES
-      ('Azure Clinic Campaign', 'Social media creatives, reels, and ad campaigns for Azure Clinic', '2026-11-01', '2027-06-30', 1, 2),
-      ('Regal Dental Clinic', 'Dental implants and zirconium crown video & static post campaigns', '2026-11-01', '2027-12-31', 1, 2),
-      ('SafeCity Patrol Ops', 'Field operations and daily reporting for SafeCity', '2026-11-01', '2027-12-31', 2, 6)`,
-    args: [],
+      ('CrawlBytes Admin', 'admin@safecity.com', ?, 'Admin', 'Active', 'Management', ?),
+      ('Saif Shah', 'saif@safecity.com', ?, 'Employee', 'Active', 'Creative & Design', ?),
+      ('Mohsin Ali', 'mohsin@safecity.com', ?, 'Employee', 'Active', 'Video & Media', ?),
+      ('Ilyas Khan', 'ilyas@safecity.com', ?, 'Employee', 'Active', 'Digital Marketing', ?)`,
+    args: [
+      adminHash,
+      firstOrgId,
+      userHash,
+      firstOrgId,
+      userHash,
+      firstOrgId,
+      userHash,
+      firstOrgId,
+    ],
   });
 }

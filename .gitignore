@@ -37,6 +37,7 @@ yarn-error.log*
 # local db & uploads
 local.db*
 /uploads/
+hostinger-env.txt
 
 # vercel
 .vercel

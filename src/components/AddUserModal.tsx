@@ -20,7 +20,9 @@ export default function AddUserModal({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"Employee" | "Admin">("Employee");
+  const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin">(
+    "Employee"
+  );
   const [department, setDepartment] = useState("Operations");
   const [organizationId, setOrganizationId] = useState(
     organizations[0] ? String(organizations[0].id) : ""
@@ -82,7 +84,7 @@ export default function AddUserModal({
             </div>
           )}
 
-          {isSuperAdmin && organizations.length > 0 && (
+          {isSuperAdmin && role !== "SuperAdmin" && organizations.length > 0 && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Organization *
@@ -152,12 +154,17 @@ export default function AddUserModal({
               <select
                 value={role}
                 onChange={(e) =>
-                  setRole(e.target.value as "Employee" | "Admin")
+                  setRole(
+                    e.target.value as "Employee" | "Admin" | "SuperAdmin"
+                  )
                 }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="Employee">Employee (User)</option>
                 <option value="Admin">Org Admin</option>
+                {isSuperAdmin && (
+                  <option value="SuperAdmin">Super Admin</option>
+                )}
               </select>
             </div>
             <div>

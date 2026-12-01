@@ -384,6 +384,24 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     }
   }
 
+  async function handleDeleteUser(user: UserDTO) {
+    if (
+      !confirm(
+        `Are you sure you want to permanently delete "${user.name}"?`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/users?id=${user.id}`, { method: "DELETE" });
+    if (res.ok) {
+      showToast(`User "${user.name}" deleted.`);
+      fetchAll();
+    } else {
+      const data = await res.json();
+      showToast(data.error || "Unable to delete user.");
+    }
+  }
+
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
     if (!newProjectName.trim()) return;
@@ -1741,14 +1759,23 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           </td>
                           <td className="px-4 py-3 text-right">
                             {u.id !== initialUser.id && (
-                              <button
-                                onClick={() => handleToggleUserStatus(u)}
-                                className="px-2.5 py-1 rounded bg-[#0263b7] text-white font-semibold hover:bg-[#025197] cursor-pointer"
-                              >
-                                {u.status === "Active"
-                                  ? "Deactivate"
-                                  : "Activate"}
-                              </button>
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  onClick={() => handleToggleUserStatus(u)}
+                                  className="px-2.5 py-1 rounded bg-[#0263b7] text-white font-semibold hover:bg-[#025197] cursor-pointer"
+                                >
+                                  {u.status === "Active"
+                                    ? "Deactivate"
+                                    : "Activate"}
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteUser(u)}
+                                  title="Delete User"
+                                  className="p-1.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>

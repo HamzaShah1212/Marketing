@@ -177,7 +177,12 @@ export async function PATCH(req: NextRequest) {
         args: [body.status, userId],
       });
     }
-    if (body.role && (body.role === "Admin" || body.role === "Employee")) {
+    if (
+      body.role &&
+      (body.role === "Admin" ||
+        body.role === "Employee" ||
+        (body.role === "SuperAdmin" && session.role === "SuperAdmin"))
+    ) {
       await db.execute({
         sql: "UPDATE users SET role = ? WHERE id = ?",
         args: [body.role, userId],
@@ -192,4 +197,44 @@ export async function PATCH(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session || (session.role !== "Admin" && session.role !== "SuperAdmin")) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const userId = Number(new URL(req.url).searchParams.get("id") || 0);
+  if (!userId) {
+    return NextResponse.json({ error: "User ID is required." }, { status: 400 });
+  }
+  if (userId === session.id) {
+    return NextResponse.json(
+      { error: "You cannot delete your own account." },
+      { status: 400 }
+    );
+  }
+
+  const db = await ensureDbInitialized();
+  const targetRes = await db.execute({
+    sql: "SELECT id, role, organization_id FROM users WHERE id = ? LIMIT 1",
+    args: [userId],
+  });
+  const targetUser = targetRes.rows[0];
+  if (!targetUser) {
+    return NextResponse.json({ error: "User not found." }, { status: 404 });
+  }
+
+  if (session.role !== "SuperAdmin") {
+    if (
+      String(targetUser.role) === "SuperAdmin" ||
+      Number(targetUser.organization_id) !== session.organization_id
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+  }
+
+  await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [userId] });
+  return NextResponse.json({ success: true });
 }

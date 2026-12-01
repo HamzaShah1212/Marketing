@@ -575,11 +575,15 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         return false;
       }
       if (search.trim()) {
-        const q = search.toLowerCase();
+        const q = search.trim().toLowerCase().replace(/\s+/g, " ");
+        const norm = (s: string | null | undefined) =>
+          (s || "").toLowerCase().replace(/\s+/g, " ");
         const match =
-          t.title.toLowerCase().includes(q) ||
-          (t.description || "").toLowerCase().includes(q) ||
-          (t.assignee_name || "").toLowerCase().includes(q);
+          norm(t.title).includes(q) ||
+          norm(t.description).includes(q) ||
+          norm(t.project_name).includes(q) ||
+          norm(t.assignee_name).includes(q) ||
+          norm(t.creator_name).includes(q);
         if (!match) return false;
       }
       return true;

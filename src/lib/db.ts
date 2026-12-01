@@ -77,7 +77,7 @@ export function getDb(): DbClient {
         password: process.env.MYSQL_PASSWORD,
         database: process.env.MYSQL_DATABASE,
         waitForConnections: true,
-        connectionLimit: 10,
+        connectionLimit: 25,
         dateStrings: true,
       });
     }

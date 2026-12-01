@@ -26,15 +26,23 @@ export async function POST(
 
   const db = await ensureDbInitialized();
   const taskRes = await db.execute({
-    sql: "SELECT id, assigned_to FROM tasks WHERE id = ? LIMIT 1",
+    sql: "SELECT id, assigned_to, organization_id FROM tasks WHERE id = ? LIMIT 1",
     args: [taskId],
   });
   const task = taskRes.rows[0];
   if (!task) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
-  if (session.role !== "Admin" && Number(task.assigned_to) !== session.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (session.role !== "SuperAdmin") {
+    if (
+      session.organization_id &&
+      Number(task.organization_id) !== session.organization_id
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (session.role !== "Admin" && Number(task.assigned_to) !== session.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
   }
 
   const res = await db.execute({

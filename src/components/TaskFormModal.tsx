@@ -122,7 +122,9 @@ export default function TaskFormModal({
     }
   }
 
-  const activeUsers = users.filter((u) => u.status === "Active");
+  const activeUsers = users.filter(
+    (u) => u.status === "Active" && u.role !== "SuperAdmin"
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
@@ -204,7 +206,8 @@ export default function TaskFormModal({
                 <option value="">Unassigned</option>
                 {activeUsers.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.role})
+                    {u.name} ({u.role}
+                    {u.organization_name ? ` • ${u.organization_name}` : ""})
                   </option>
                 ))}
               </select>

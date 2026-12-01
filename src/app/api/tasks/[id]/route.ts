@@ -262,6 +262,36 @@ export async function PATCH(
     );
   }
 
+  if (assignedTo) {
+    const targetRes = await db.execute({
+      sql: "SELECT id, role, organization_id FROM users WHERE id = ? LIMIT 1",
+      args: [assignedTo],
+    });
+    const targetUser = targetRes.rows[0];
+    if (!targetUser) {
+      return NextResponse.json(
+        { error: "Assigned user not found." },
+        { status: 404 }
+      );
+    }
+    if (String(targetUser.role) === "SuperAdmin") {
+      return NextResponse.json(
+        { error: "Tasks cannot be assigned to a Super Admin." },
+        { status: 403 }
+      );
+    }
+    if (
+      session.role === "Admin" &&
+      session.organization_id &&
+      Number(targetUser.organization_id) !== session.organization_id
+    ) {
+      return NextResponse.json(
+        { error: "You can only assign tasks to users in your organization." },
+        { status: 403 }
+      );
+    }
+  }
+
   await db.execute({
     sql: `UPDATE tasks
           SET title = ?, description = ?, project_id = ?, assigned_to = ?, priority = ?, status = ?, deadline = ?

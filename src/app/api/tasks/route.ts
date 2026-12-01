@@ -150,11 +150,46 @@ export async function POST(req: NextRequest) {
     }
 
     const db = await ensureDbInitialized();
+    let finalOrgId = orgId;
+
+    if (assignedTo) {
+      const targetRes = await db.execute({
+        sql: "SELECT id, role, organization_id FROM users WHERE id = ? LIMIT 1",
+        args: [assignedTo],
+      });
+      const targetUser = targetRes.rows[0];
+      if (!targetUser) {
+        return NextResponse.json(
+          { error: "Assigned user not found." },
+          { status: 404 }
+        );
+      }
+      if (String(targetUser.role) === "SuperAdmin") {
+        return NextResponse.json(
+          { error: "Tasks cannot be assigned to a Super Admin." },
+          { status: 403 }
+        );
+      }
+      if (
+        session.role === "Admin" &&
+        session.organization_id &&
+        Number(targetUser.organization_id) !== session.organization_id
+      ) {
+        return NextResponse.json(
+          { error: "You can only assign tasks to users in your organization." },
+          { status: 403 }
+        );
+      }
+      if (session.role === "SuperAdmin" && targetUser.organization_id) {
+        finalOrgId = Number(targetUser.organization_id);
+      }
+    }
+
     const result = await db.execute({
       sql: `INSERT INTO tasks (organization_id, project_id, assigned_to, title, description, priority, status, deadline, created_by, assigned_by)
             VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)`,
       args: [
-        orgId,
+        finalOrgId,
         projectId,
         assignedTo,
         title,

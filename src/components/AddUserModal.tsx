@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { X, UserPlus } from "lucide-react";
-import type { OrganizationDTO } from "@/lib/types";
+import { X, UserPlus, Edit3 } from "lucide-react";
+import type { OrganizationDTO, UserDTO } from "@/lib/types";
 
 interface AddUserModalProps {
+  user?: UserDTO | null;
   isSuperAdmin?: boolean;
   organizations?: OrganizationDTO[];
   onClose: () => void;
@@ -12,20 +13,29 @@ interface AddUserModalProps {
 }
 
 export default function AddUserModal({
+  user,
   isSuperAdmin = false,
   organizations = [],
   onClose,
   onCreated,
 }: AddUserModalProps) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const isEditing = Boolean(user);
+
+  const [name, setName] = useState(user?.name || "");
+  const [email, setEmail] = useState(user?.email || "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin">(
-    "Employee"
+    user?.role || "Employee"
   );
-  const [department, setDepartment] = useState("Operations");
+  const [department, setDepartment] = useState(
+    user?.department || "Operations"
+  );
   const [organizationId, setOrganizationId] = useState(
-    organizations[0] ? String(organizations[0].id) : ""
+    user?.organization_id
+      ? String(user.organization_id)
+      : organizations[0]
+        ? String(organizations[0].id)
+        : ""
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -36,6 +46,35 @@ export default function AddUserModal({
     setSubmitting(true);
 
     try {
+      if (isEditing && user) {
+        const res = await fetch("/api/users", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: user.id,
+            name,
+            email,
+            password: password.trim() || undefined,
+            role,
+            department,
+            organization_id:
+              role === "SuperAdmin"
+                ? null
+                : organizationId
+                  ? Number(organizationId)
+                  : undefined,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Failed to update user.");
+          setSubmitting(false);
+          return;
+        }
+        onCreated(`User "${name}" updated successfully!`);
+        return;
+      }
+
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -45,7 +84,12 @@ export default function AddUserModal({
           password,
           role,
           department,
-          organization_id: organizationId ? Number(organizationId) : undefined,
+          organization_id:
+            role === "SuperAdmin"
+              ? null
+              : organizationId
+                ? Number(organizationId)
+                : undefined,
         }),
       });
       const data = await res.json();
@@ -66,8 +110,12 @@ export default function AddUserModal({
       <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <UserPlus className="w-5 h-5 text-indigo-600" />
-            Add New User
+            {isEditing ? (
+              <Edit3 className="w-5 h-5 text-[#0263b7]" />
+            ) : (
+              <UserPlus className="w-5 h-5 text-[#0263b7]" />
+            )}
+            {isEditing ? "Edit User" : "Add New User"}
           </h2>
           <button
             onClick={onClose}
@@ -92,7 +140,7 @@ export default function AddUserModal({
               <select
                 value={organizationId}
                 onChange={(e) => setOrganizationId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
               >
                 {organizations.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -113,7 +161,7 @@ export default function AddUserModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Ayesha Khan"
-              className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
             />
           </div>
 
@@ -127,22 +175,24 @@ export default function AddUserModal({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ayesha@crawlbytes.com"
-              className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
             />
           </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
-              Password * (min 6 chars)
+              {isEditing
+                ? "New Password (leave blank to keep current)"
+                : "Password * (min 6 chars)"}
             </label>
             <input
               type="password"
-              required
-              minLength={6}
+              required={!isEditing}
+              minLength={isEditing ? undefined : 6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
             />
           </div>
 
@@ -158,7 +208,7 @@ export default function AddUserModal({
                     e.target.value as "Employee" | "Admin" | "SuperAdmin"
                   )
                 }
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
               >
                 <option value="Employee">Employee (User)</option>
                 <option value="Admin">Org Admin</option>
@@ -175,7 +225,7 @@ export default function AddUserModal({
                 type="text"
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
               />
             </div>
           </div>
@@ -191,9 +241,13 @@ export default function AddUserModal({
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
             >
-              {submitting ? "Creating..." : "Create User"}
+              {submitting
+                ? "Saving..."
+                : isEditing
+                  ? "Save Changes"
+                  : "Create User"}
             </button>
           </div>
         </form>

@@ -171,6 +171,78 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
+    if (body.name !== undefined) {
+      const name = String(body.name || "").trim();
+      if (!name) {
+        return NextResponse.json(
+          { error: "Name cannot be empty." },
+          { status: 400 }
+        );
+      }
+      await db.execute({
+        sql: "UPDATE users SET name = ? WHERE id = ?",
+        args: [name, userId],
+      });
+    }
+
+    if (body.email !== undefined) {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!email) {
+        return NextResponse.json(
+          { error: "Email cannot be empty." },
+          { status: 400 }
+        );
+      }
+      const dup = await db.execute({
+        sql: "SELECT id FROM users WHERE lower(email) = ? AND id != ? LIMIT 1",
+        args: [email, userId],
+      });
+      if (dup.rows.length > 0) {
+        return NextResponse.json(
+          { error: "Another user already uses this email." },
+          { status: 409 }
+        );
+      }
+      await db.execute({
+        sql: "UPDATE users SET email = ? WHERE id = ?",
+        args: [email, userId],
+      });
+    }
+
+    if (body.password && String(body.password).length > 0) {
+      const pw = String(body.password);
+      if (pw.length < 6) {
+        return NextResponse.json(
+          { error: "Password must be at least 6 characters." },
+          { status: 400 }
+        );
+      }
+      const hash = await bcrypt.hash(pw, 10);
+      await db.execute({
+        sql: "UPDATE users SET password = ? WHERE id = ?",
+        args: [hash, userId],
+      });
+    }
+
+    if (body.department !== undefined) {
+      const dept = String(body.department || "Operations").trim();
+      await db.execute({
+        sql: "UPDATE users SET department = ? WHERE id = ?",
+        args: [dept, userId],
+      });
+    }
+
+    if (
+      session.role === "SuperAdmin" &&
+      body.organization_id !== undefined
+    ) {
+      const orgId = body.organization_id ? Number(body.organization_id) : null;
+      await db.execute({
+        sql: "UPDATE users SET organization_id = ? WHERE id = ?",
+        args: [orgId, userId],
+      });
+    }
+
     if (body.status && (body.status === "Active" || body.status === "Inactive")) {
       await db.execute({
         sql: "UPDATE users SET status = ? WHERE id = ?",

@@ -290,6 +290,8 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       platform VARCHAR(50) NOT NULL DEFAULT 'Instagram',
       content_type VARCHAR(50) NOT NULL DEFAULT 'Post',
       publish_date VARCHAR(30) NOT NULL,
+      end_date VARCHAR(30),
+      week_label VARCHAR(50),
       priority ENUM('Critical', 'High', 'Medium', 'Low') NOT NULL DEFAULT 'Medium',
       title VARCHAR(255) NOT NULL,
       caption_notes TEXT,
@@ -312,6 +314,13 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute("SELECT source FROM tasks LIMIT 1");
   } catch {
     await db.execute("ALTER TABLE tasks ADD COLUMN source VARCHAR(30) DEFAULT 'task'");
+  }
+
+  try {
+    await db.execute("SELECT end_date FROM content_plans LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE content_plans ADD COLUMN end_date VARCHAR(30)");
+    await db.execute("ALTER TABLE content_plans ADD COLUMN week_label VARCHAR(50)");
   }
 
   await seedInitialData(db);
@@ -502,6 +511,8 @@ async function initTursoSchemaAndSeed(
       platform TEXT NOT NULL DEFAULT 'Instagram',
       content_type TEXT NOT NULL DEFAULT 'Post',
       publish_date TEXT NOT NULL,
+      end_date TEXT,
+      week_label TEXT,
       priority TEXT NOT NULL CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')) DEFAULT 'Medium',
       title TEXT NOT NULL,
       caption_notes TEXT,
@@ -557,6 +568,12 @@ async function initTursoSchemaAndSeed(
   }
   if (!taskCols.rows.some((r) => r.name === "source")) {
     await db.execute("ALTER TABLE tasks ADD COLUMN source TEXT DEFAULT 'task'");
+  }
+
+  const cpCols = await db.execute("PRAGMA table_info(content_plans)");
+  if (!cpCols.rows.some((r) => r.name === "end_date")) {
+    await db.execute("ALTER TABLE content_plans ADD COLUMN end_date TEXT");
+    await db.execute("ALTER TABLE content_plans ADD COLUMN week_label TEXT");
   }
 
   const chatCols = await db.execute("PRAGMA table_info(chat_messages)");

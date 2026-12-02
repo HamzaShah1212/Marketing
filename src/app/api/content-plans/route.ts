@@ -65,6 +65,8 @@ export async function GET(req: NextRequest) {
     platform: String(r.platform || "Instagram"),
     content_type: String(r.content_type || "Post"),
     publish_date: String(r.publish_date),
+    end_date: r.end_date ? String(r.end_date) : null,
+    week_label: r.week_label ? String(r.week_label) : null,
     priority: String(r.priority || "Medium"),
     title: String(r.title),
     caption_notes: r.caption_notes ? String(r.caption_notes) : null,
@@ -95,6 +97,8 @@ export async function POST(req: NextRequest) {
     const platform = String(body.platform || "Instagram").trim();
     const contentType = String(body.content_type || "Post").trim();
     const publishDate = String(body.publish_date || "").trim();
+    const endDate = body.end_date ? String(body.end_date).trim() : publishDate;
+    const weekLabel = body.week_label ? String(body.week_label).trim() : null;
     const priority = ["Critical", "High", "Medium", "Low"].includes(
       body.priority
     )
@@ -145,7 +149,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const taskDescription = `[Content Plan • ${platform} • ${contentType}]${
+    const rangeText =
+      endDate && endDate !== publishDate
+        ? `${publishDate} to ${endDate}${weekLabel ? ` (${weekLabel})` : ""}`
+        : `${publishDate}${weekLabel ? ` (${weekLabel})` : ""}`;
+    const taskDescription = `[Content Plan • ${platform} • ${contentType} • ${rangeText}]${
       captionNotes ? `\n\n${captionNotes}` : ""
     }`;
 
@@ -160,7 +168,7 @@ export async function POST(req: NextRequest) {
         title,
         taskDescription,
         priority,
-        publishDate,
+        endDate || publishDate,
         session.id,
         session.id,
       ],
@@ -169,8 +177,8 @@ export async function POST(req: NextRequest) {
 
     // 2. Create the Content Plan entry
     const planRes = await db.execute({
-      sql: `INSERT INTO content_plans (organization_id, project_id, task_id, assigned_to, platform, content_type, publish_date, priority, title, caption_notes, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO content_plans (organization_id, project_id, task_id, assigned_to, platform, content_type, publish_date, end_date, week_label, priority, title, caption_notes, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         finalOrgId,
         projectId,
@@ -179,6 +187,8 @@ export async function POST(req: NextRequest) {
         platform,
         contentType,
         publishDate,
+        endDate || publishDate,
+        weekLabel,
         priority,
         title,
         captionNotes || null,

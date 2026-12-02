@@ -113,6 +113,8 @@ export interface ContentPlanDTO {
   platform: string;
   content_type: string;
   publish_date: string;
+  end_date: string | null;
+  week_label: string | null;
   priority: TaskPriority;
   title: string;
   caption_notes: string | null;

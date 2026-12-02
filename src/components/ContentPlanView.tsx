@@ -51,6 +51,12 @@ export default function ContentPlanView({
   const [publishDate, setPublishDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
   );
+  const [durationPreset, setDurationPreset] = useState("1w");
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 6);
+    return d.toISOString().slice(0, 10);
+  });
   const [assignedTo, setAssignedTo] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("Medium");
   const [title, setTitle] = useState("");
@@ -91,10 +97,41 @@ export default function ContentPlanView({
     });
   }, [plans, projectFilter, userFilter]);
 
+  function computeEndDate(start: string, preset: string): string {
+    if (!start || preset === "custom") return endDate;
+    const weeksMap: Record<string, number> = {
+      "1w": 6,
+      "2w": 13,
+      "3w": 20,
+      "4w": 27,
+    };
+    const addDays = weeksMap[preset] ?? 6;
+    const d = new Date(`${start}T00:00:00`);
+    d.setDate(d.getDate() + addDays);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function computeWeekLabel(start: string, end: string): string {
+    if (!start || !end) return "1 Week";
+    const s = new Date(`${start}T00:00:00`).getTime();
+    const e = new Date(`${end}T00:00:00`).getTime();
+    const days = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+    if (days % 7 === 0) {
+      const w = days / 7;
+      return `${w} ${w === 1 ? "Week" : "Weeks"}`;
+    }
+    if (days >= 7) {
+      const w = Math.ceil(days / 7);
+      return `${days} Days (~${w} Weeks)`;
+    }
+    return `${days} ${days === 1 ? "Day" : "Days"}`;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !publishDate) return;
     setSaving(true);
+    const weekLabel = computeWeekLabel(publishDate, endDate);
     try {
       const res = await fetch("/api/content-plans", {
         method: "POST",
@@ -104,6 +141,8 @@ export default function ContentPlanView({
           platform,
           content_type: contentType,
           publish_date: publishDate,
+          end_date: endDate || publishDate,
+          week_label: weekLabel,
           assigned_to: assignedTo ? Number(assignedTo) : null,
           priority,
           title: title.trim(),
@@ -238,13 +277,59 @@ export default function ContentPlanView({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Publish Date *
+                Start Date *
               </label>
               <input
                 type="date"
                 required
                 value={publishDate}
-                onChange={(e) => setPublishDate(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setPublishDate(val);
+                  if (durationPreset !== "custom") {
+                    setEndDate(computeEndDate(val, durationPreset));
+                  }
+                }}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Duration (Weeks)
+              </label>
+              <select
+                value={durationPreset}
+                onChange={(e) => {
+                  const preset = e.target.value;
+                  setDurationPreset(preset);
+                  if (preset !== "custom") {
+                    setEndDate(computeEndDate(publishDate, preset));
+                  }
+                }}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+              >
+                <option value="1w">1 Week</option>
+                <option value="2w">2 Weeks</option>
+                <option value="3w">3 Weeks</option>
+                <option value="4w">4 Weeks</option>
+                <option value="custom">Custom End Date</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                End Date *
+              </label>
+              <input
+                type="date"
+                required
+                min={publishDate}
+                value={endDate}
+                onChange={(e) => {
+                  setDurationPreset("custom");
+                  setEndDate(e.target.value);
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
               />
             </div>
@@ -313,21 +398,27 @@ export default function ContentPlanView({
             />
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
-            >
-              {saving ? "Saving..." : "Save Plan & Assign Task"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
-            >
-              Cancel
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              >
+                {saving ? "Saving..." : "Save Plan & Assign Task"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-blue-50 text-[#0263b7] border border-blue-200 text-xs font-semibold">
+              Schedule: {publishDate} → {endDate} (
+              {computeWeekLabel(publishDate, endDate)})
+            </span>
           </div>
         </form>
       )}
@@ -413,7 +504,7 @@ export default function ContentPlanView({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
-                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Schedule / Weeks</th>
                     <th className="px-4 py-3">Content Idea</th>
                     <th className="px-4 py-3">Project</th>
                     <th className="px-4 py-3">Platform</th>
@@ -427,7 +518,17 @@ export default function ContentPlanView({
                   {filteredPlans.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <td className="px-4 py-3 whitespace-nowrap text-slate-600">
-                        {p.publish_date}
+                        <div className="font-medium text-slate-800">
+                          {p.publish_date}
+                          {p.end_date && p.end_date !== p.publish_date
+                            ? ` → ${p.end_date}`
+                            : ""}
+                        </div>
+                        {p.week_label && (
+                          <span className="inline-block mt-0.5 px-2 py-0.5 rounded bg-blue-50 text-[#0263b7] text-[10px] font-semibold">
+                            {p.week_label}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-900">
                         {p.task_id ? (

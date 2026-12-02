@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
+  Edit3,
   Eye,
   List,
   PenTool,
@@ -41,8 +42,9 @@ export default function ContentPlanView({
   const [projectFilter, setProjectFilter] = useState("All");
   const [userFilter, setUserFilter] = useState("All");
 
-  // Create form toggle & fields
+  // Create / Edit form toggle & fields
   const [showForm, setShowForm] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState(
     projects[0] ? String(projects[0].id) : ""
   );
@@ -57,6 +59,7 @@ export default function ContentPlanView({
     d.setDate(d.getDate() + 6);
     return d.toISOString().slice(0, 10);
   });
+  const [leadId, setLeadId] = useState("");
   const [assignedTo, setAssignedTo] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("Medium");
   const [title, setTitle] = useState("");
@@ -127,6 +130,38 @@ export default function ContentPlanView({
     return `${days} ${days === 1 ? "Day" : "Days"}`;
   }
 
+  function resetForm() {
+    setEditingPlanId(null);
+    setProjectId(projects[0] ? String(projects[0].id) : "");
+    setPlatform("Instagram");
+    setContentType("Post");
+    const today = new Date().toISOString().slice(0, 10);
+    setPublishDate(today);
+    setDurationPreset("1w");
+    setEndDate(computeEndDate(today, "1w"));
+    setLeadId("");
+    setAssignedTo("");
+    setPriority("Medium");
+    setTitle("");
+    setCaptionNotes("");
+  }
+
+  function startEdit(p: ContentPlanDTO) {
+    setEditingPlanId(p.id);
+    setProjectId(p.project_id ? String(p.project_id) : "");
+    setPlatform(p.platform);
+    setContentType(p.content_type);
+    setPublishDate(p.publish_date);
+    setDurationPreset("custom");
+    setEndDate(p.end_date || p.publish_date);
+    setLeadId(p.lead_id ? String(p.lead_id) : "");
+    setAssignedTo(p.assigned_to ? String(p.assigned_to) : "");
+    setPriority(p.priority);
+    setTitle(p.title);
+    setCaptionNotes(p.caption_notes || "");
+    setShowForm(true);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !publishDate) return;
@@ -134,15 +169,17 @@ export default function ContentPlanView({
     const weekLabel = computeWeekLabel(publishDate, endDate);
     try {
       const res = await fetch("/api/content-plans", {
-        method: "POST",
+        method: editingPlanId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          id: editingPlanId || undefined,
           project_id: projectId ? Number(projectId) : null,
           platform,
           content_type: contentType,
           publish_date: publishDate,
           end_date: endDate || publishDate,
           week_label: weekLabel,
+          lead_id: leadId ? Number(leadId) : null,
           assigned_to: assignedTo ? Number(assignedTo) : null,
           priority,
           title: title.trim(),
@@ -150,11 +187,15 @@ export default function ContentPlanView({
         }),
       });
       if (res.ok) {
-        setTitle("");
-        setCaptionNotes("");
+        const wasEdit = Boolean(editingPlanId);
+        resetForm();
         setShowForm(false);
         await loadPlans();
-        onCreated("Content plan saved and task assigned!");
+        onCreated(
+          wasEdit
+            ? "Content plan and linked task updated!"
+            : "Content plan saved and task assigned!"
+        );
       }
     } finally {
       setSaving(false);
@@ -205,7 +246,14 @@ export default function ContentPlanView({
 
         {isAdmin && (
           <button
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => {
+              if (showForm && !editingPlanId) {
+                setShowForm(false);
+              } else {
+                resetForm();
+                setShowForm(true);
+              }
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -336,6 +384,26 @@ export default function ContentPlanView({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Content Lead
+              </label>
+              <select
+                value={leadId}
+                onChange={(e) => setLeadId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+              >
+                <option value="">No Lead Selected</option>
+                {users
+                  .filter((u) => u.status === "Active")
+                  .map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.role})
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
                 Assign To
               </label>
               <select
@@ -405,11 +473,18 @@ export default function ContentPlanView({
                 disabled={saving}
                 className="px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
               >
-                {saving ? "Saving..." : "Save Plan & Assign Task"}
+                {saving
+                  ? "Saving..."
+                  : editingPlanId
+                    ? "Save Changes"
+                    : "Save Plan & Assign Task"}
               </button>
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
+                onClick={() => {
+                  resetForm();
+                  setShowForm(false);
+                }}
                 className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
               >
                 Cancel
@@ -509,6 +584,7 @@ export default function ContentPlanView({
                     <th className="px-4 py-3">Project</th>
                     <th className="px-4 py-3">Platform</th>
                     <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Content Lead</th>
                     <th className="px-4 py-3">Assigned To</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Actions</th>
@@ -549,6 +625,9 @@ export default function ContentPlanView({
                       <td className="px-4 py-3 text-slate-700">
                         {p.content_type}
                       </td>
+                      <td className="px-4 py-3 font-medium text-slate-700">
+                        {p.lead_name || "—"}
+                      </td>
                       <td className="px-4 py-3 font-medium text-slate-800">
                         {p.assignee_name || "Unassigned"}
                       </td>
@@ -567,13 +646,22 @@ export default function ContentPlanView({
                             </button>
                           )}
                           {isAdmin && (
-                            <button
-                              onClick={() => handleDelete(p.id)}
-                              title="Delete Content Plan"
-                              className="p-1.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <>
+                              <button
+                                onClick={() => startEdit(p)}
+                                title="Edit Content Plan"
+                                className="p-1.5 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(p.id)}
+                                title="Delete Content Plan"
+                                className="p-1.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>

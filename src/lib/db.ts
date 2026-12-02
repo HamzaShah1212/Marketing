@@ -286,6 +286,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       organization_id INT NULL,
       project_id INT NULL,
       task_id INT NULL,
+      lead_id INT NULL,
       assigned_to INT NULL,
       platform VARCHAR(50) NOT NULL DEFAULT 'Instagram',
       content_type VARCHAR(50) NOT NULL DEFAULT 'Post',
@@ -321,6 +322,12 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
   } catch {
     await db.execute("ALTER TABLE content_plans ADD COLUMN end_date VARCHAR(30)");
     await db.execute("ALTER TABLE content_plans ADD COLUMN week_label VARCHAR(50)");
+  }
+
+  try {
+    await db.execute("SELECT lead_id FROM content_plans LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INT NULL");
   }
 
   await seedInitialData(db);
@@ -507,6 +514,7 @@ async function initTursoSchemaAndSeed(
       organization_id INTEGER,
       project_id INTEGER,
       task_id INTEGER,
+      lead_id INTEGER,
       assigned_to INTEGER,
       platform TEXT NOT NULL DEFAULT 'Instagram',
       content_type TEXT NOT NULL DEFAULT 'Post',
@@ -574,6 +582,9 @@ async function initTursoSchemaAndSeed(
   if (!cpCols.rows.some((r) => r.name === "end_date")) {
     await db.execute("ALTER TABLE content_plans ADD COLUMN end_date TEXT");
     await db.execute("ALTER TABLE content_plans ADD COLUMN week_label TEXT");
+  }
+  if (!cpCols.rows.some((r) => r.name === "lead_id")) {
+    await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INTEGER");
   }
 
   const chatCols = await db.execute("PRAGMA table_info(chat_messages)");

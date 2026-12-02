@@ -108,6 +108,8 @@ export interface ContentPlanDTO {
   project_id: number | null;
   project_name: string | null;
   task_id: number | null;
+  lead_id: number | null;
+  lead_name: string | null;
   assigned_to: number | null;
   assignee_name: string | null;
   platform: string;

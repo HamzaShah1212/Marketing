@@ -96,9 +96,28 @@ export interface TaskDTO {
   approved_by: number | null;
   approved_at: string | null;
   created_at: string;
+  source?: string | null;
   file_count: number;
   link_count: number;
   comment_count: number;
+}
+
+export interface ContentPlanDTO {
+  id: number;
+  organization_id: number | null;
+  project_id: number | null;
+  project_name: string | null;
+  task_id: number | null;
+  assigned_to: number | null;
+  assignee_name: string | null;
+  platform: string;
+  content_type: string;
+  publish_date: string;
+  priority: TaskPriority;
+  title: string;
+  caption_notes: string | null;
+  status: TaskStatus;
+  created_at: string;
 }
 
 export interface NotificationDTO {

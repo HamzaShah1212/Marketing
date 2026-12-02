@@ -19,6 +19,7 @@ import {
   Menu,
   MessageCircle,
   Paperclip,
+  PenTool,
   Plus,
   RotateCcw,
   Search,
@@ -47,6 +48,7 @@ import TeamChatView from "./TeamChatView";
 import DeadlinesView from "./DeadlinesView";
 import AttendanceView from "./AttendanceView";
 import ProjectFilesView from "./ProjectFilesView";
+import ContentPlanView from "./ContentPlanView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -55,6 +57,7 @@ interface DashboardClientProps {
 type ActiveTab =
   | "dashboard"
   | "tasks"
+  | "content_plan"
   | "chat"
   | "notifications"
   | "deadlines"
@@ -91,6 +94,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [projectFilter, setProjectFilter] = useState("All");
   const [assigneeFilter, setAssigneeFilter] = useState("All");
   const [orgFilter, setOrgFilter] = useState("All");
+  const [sourceFilter, setSourceFilter] = useState("All");
   const [deptFilter, setDeptFilter] = useState("All");
   const [quickFilter, setQuickFilter] = useState<
     "all" | "overdue" | "awaiting"
@@ -562,6 +566,10 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         return false;
       if (assigneeFilter !== "All" && String(t.assigned_to) !== assigneeFilter)
         return false;
+      if (sourceFilter === "content_plan" && t.source !== "content_plan")
+        return false;
+      if (sourceFilter === "task" && t.source === "content_plan")
+        return false;
       if (quickFilter === "awaiting" && t.status !== "Completed") return false;
       if (
         quickFilter === "overdue" &&
@@ -595,6 +603,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     projectFilter,
     quickFilter,
     search,
+    sourceFilter,
     statusFilter,
     tasks,
     todayStr,
@@ -629,6 +638,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "tasks",
       label: isAdmin ? "Tasks" : "My Tasks",
       icon: <CheckSquare className="w-4 h-4" />,
+    },
+    {
+      id: "content_plan",
+      label: "Content Plan",
+      icon: <PenTool className="w-4 h-4" />,
     },
     {
       id: "chat",
@@ -1267,6 +1281,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     <option value="Low">Low</option>
                   </select>
 
+                  <select
+                    value={sourceFilter}
+                    onChange={(e) => setSourceFilter(e.target.value)}
+                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                  >
+                    <option value="All">All Sources</option>
+                    <option value="content_plan">Content Plan</option>
+                    <option value="task">Regular Tasks</option>
+                  </select>
+
                   <div className="relative flex-1 min-w-[180px]">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -1282,6 +1306,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     onClick={() => {
                       setSearch("");
                       setOrgFilter("All");
+                      setSourceFilter("All");
                       setStatusFilter("All");
                       setPriorityFilter("All");
                       setProjectFilter("All");
@@ -1366,13 +1391,20 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                   : "hover:bg-slate-50"
                               }
                             >
-                              <td className="px-4 py-3 max-w-[240px]">
-                                <button
-                                  onClick={() => setDetailTaskId(t.id)}
-                                  className="font-semibold text-slate-900 hover:text-[#0263b7] text-left cursor-pointer"
-                                >
-                                  {t.title}
-                                </button>
+                              <td className="px-4 py-3 max-w-[260px]">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    onClick={() => setDetailTaskId(t.id)}
+                                    className="font-semibold text-slate-900 hover:text-[#0263b7] text-left cursor-pointer"
+                                  >
+                                    {t.title}
+                                  </button>
+                                  {t.source === "content_plan" && (
+                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0263b7] border border-blue-200 text-[10px] font-semibold">
+                                      Content Plan
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               {isSuperAdmin && (
                                 <td className="px-4 py-3 text-slate-700 font-medium">
@@ -1506,6 +1538,20 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                 )}
               </div>
             </div>
+          )}
+
+          {/* ==================== CONTENT PLAN TAB ==================== */}
+          {activeTab === "content_plan" && (
+            <ContentPlanView
+              userRole={initialUser.role}
+              projects={projects}
+              users={users}
+              onOpenTask={(id) => setDetailTaskId(id)}
+              onCreated={(msg) => {
+                showToast(msg);
+                fetchAll();
+              }}
+            />
           )}
 
           {/* ==================== TEAM CHAT TAB (screenshot 3) ==================== */}

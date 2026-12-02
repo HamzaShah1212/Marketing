@@ -161,6 +161,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       assigned_by INT NULL,
       approved_by INT NULL,
       approved_at VARCHAR(40),
+      source VARCHAR(30) DEFAULT 'task',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
@@ -279,10 +280,38 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS content_plans (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      organization_id INT NULL,
+      project_id INT NULL,
+      task_id INT NULL,
+      assigned_to INT NULL,
+      platform VARCHAR(50) NOT NULL DEFAULT 'Instagram',
+      content_type VARCHAR(50) NOT NULL DEFAULT 'Post',
+      publish_date VARCHAR(30) NOT NULL,
+      priority ENUM('Critical', 'High', 'Medium', 'Low') NOT NULL DEFAULT 'Medium',
+      title VARCHAR(255) NOT NULL,
+      caption_notes TEXT,
+      created_by INT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+      FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+      FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   ];
 
   for (const sql of statements) {
     await db.execute(sql);
+  }
+
+  // Safely add source column to existing MySQL tasks table if missing
+  try {
+    await db.execute("SELECT source FROM tasks LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE tasks ADD COLUMN source VARCHAR(30) DEFAULT 'task'");
   }
 
   await seedInitialData(db);
@@ -344,6 +373,7 @@ async function initTursoSchemaAndSeed(
       assigned_by INTEGER,
       approved_by INTEGER,
       approved_at TEXT,
+      source TEXT DEFAULT 'task',
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
@@ -462,6 +492,27 @@ async function initTursoSchemaAndSeed(
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
     );
+
+    CREATE TABLE IF NOT EXISTS content_plans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      organization_id INTEGER,
+      project_id INTEGER,
+      task_id INTEGER,
+      assigned_to INTEGER,
+      platform TEXT NOT NULL DEFAULT 'Instagram',
+      content_type TEXT NOT NULL DEFAULT 'Post',
+      publish_date TEXT NOT NULL,
+      priority TEXT NOT NULL CHECK(priority IN ('Critical', 'High', 'Medium', 'Low')) DEFAULT 'Medium',
+      title TEXT NOT NULL,
+      caption_notes TEXT,
+      created_by INTEGER,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+      FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+      FOREIGN KEY (assigned_to) REFERENCES users(id) ON DELETE SET NULL,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    );
   `);
 
   const orgCols = await db.execute("PRAGMA table_info(organizations)");
@@ -503,6 +554,9 @@ async function initTursoSchemaAndSeed(
   if (!taskCols.rows.some((r) => r.name === "organization_id")) {
     await db.execute("ALTER TABLE tasks ADD COLUMN organization_id INTEGER");
     await db.execute("UPDATE tasks SET organization_id = 1 WHERE organization_id IS NULL");
+  }
+  if (!taskCols.rows.some((r) => r.name === "source")) {
+    await db.execute("ALTER TABLE tasks ADD COLUMN source TEXT DEFAULT 'task'");
   }
 
   const chatCols = await db.execute("PRAGMA table_info(chat_messages)");

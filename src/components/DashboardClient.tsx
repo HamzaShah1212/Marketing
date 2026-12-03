@@ -99,6 +99,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [quickFilter, setQuickFilter] = useState<
     "all" | "overdue" | "awaiting" | "today" | "pending" | "delivered" | "approved"
   >("all");
+  const [taskPagination, setTaskPagination] = useState({
+    filterKey: "",
+    page: 1,
+  });
+  const [taskPageSize, setTaskPageSize] = useState(10);
 
   // Modals
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -612,6 +617,31 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     tasks,
     todayStr,
   ]);
+
+  const taskFilterKey = JSON.stringify([
+    assigneeFilter,
+    orgFilter,
+    priorityFilter,
+    projectFilter,
+    quickFilter,
+    search,
+    sourceFilter,
+    statusFilter,
+    taskPageSize,
+  ]);
+  const taskPageCount = Math.max(1, Math.ceil(filteredTasks.length / taskPageSize));
+  const taskPage = Math.min(
+    taskPagination.filterKey === taskFilterKey ? taskPagination.page : 1,
+    taskPageCount
+  );
+  const visibleTasks = filteredTasks.slice(
+    (taskPage - 1) * taskPageSize,
+    taskPage * taskPageSize
+  );
+  const firstVisibleTask = filteredTasks.length
+    ? (taskPage - 1) * taskPageSize + 1
+    : 0;
+  const lastVisibleTask = Math.min(taskPage * taskPageSize, filteredTasks.length);
 
   const tasksWithFiles = useMemo(
     () => tasks.filter((t) => t.file_count > 0 || t.link_count > 0),
@@ -1380,7 +1410,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
-                        {filteredTasks.map((t) => {
+                        {visibleTasks.map((t) => {
                           const isOverdue =
                             t.deadline &&
                             t.deadline < todayStr &&
@@ -1538,6 +1568,62 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                         })}
                       </tbody>
                     </table>
+                  </div>
+                )}
+                {!loading && filteredTasks.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Showing {firstVisibleTask}-{lastVisibleTask} of{" "}
+                        {filteredTasks.length} tasks
+                      </span>
+                      <label className="flex items-center gap-1.5">
+                        <span>Per page</span>
+                        <select
+                          value={taskPageSize}
+                          onChange={(e) => setTaskPageSize(Number(e.target.value))}
+                          className="rounded border border-slate-300 bg-white px-2 py-1"
+                          aria-label="Tasks per page"
+                        >
+                          {[10, 25, 50].map((size) => (
+                            <option key={size} value={size}>
+                              {size}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTaskPagination({
+                            filterKey: taskFilterKey,
+                            page: Math.max(1, taskPage - 1),
+                          })
+                        }
+                        disabled={taskPage === 1}
+                        className="rounded border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Previous
+                      </button>
+                      <span>
+                        Page {taskPage} of {taskPageCount}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTaskPagination({
+                            filterKey: taskFilterKey,
+                            page: Math.min(taskPageCount, taskPage + 1),
+                          })
+                        }
+                        disabled={taskPage >= taskPageCount}
+                        className="rounded border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

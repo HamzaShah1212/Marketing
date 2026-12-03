@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
-import path from "path";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { getUploadPath } from "@/lib/uploads";
 
 export async function GET(
   _req: NextRequest,
@@ -42,8 +42,7 @@ export async function GET(
   }
 
   try {
-    const fileNameOnly = path.basename(String(row.file_path));
-    const absPath = path.join(process.cwd(), "uploads", "projects", fileNameOnly);
+    const absPath = getUploadPath("projects", String(row.file_path));
     const buffer = await readFile(absPath);
     const fileName = String(row.file_name || "file");
 

@@ -3,6 +3,7 @@ import { readFile } from "fs/promises";
 import path from "path";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { getUploadPath } from "@/lib/uploads";
 
 export async function GET(
   req: NextRequest,
@@ -48,8 +49,7 @@ export async function GET(
   }
 
   try {
-    const fileNameOnly = path.basename(String(fileRow.file_path));
-    const absPath = path.join(process.cwd(), "uploads", "tasks", fileNameOnly);
+    const absPath = getUploadPath("tasks", String(fileRow.file_path));
     const buffer = await readFile(absPath);
     const fileName = String(fileRow.file_name);
     const ext = path.extname(fileName).toLowerCase();

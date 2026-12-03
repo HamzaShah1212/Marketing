@@ -4,8 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
-
-const CHAT_UPLOAD_DIR = path.join(process.cwd(), "uploads", "chat");
+import { getUploadDirectory } from "@/lib/uploads";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -143,10 +142,11 @@ export async function POST(req: NextRequest) {
       const file = fd.get("file") as File | null;
 
       if (file && file instanceof File && file.size > 0) {
-        await mkdir(CHAT_UPLOAD_DIR, { recursive: true });
+        const uploadDir = getUploadDirectory("chat");
+        await mkdir(uploadDir, { recursive: true });
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
         const uniqueName = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}_${safeName}`;
-        const fullPath = path.join(CHAT_UPLOAD_DIR, uniqueName);
+        const fullPath = path.join(uploadDir, uniqueName);
         await writeFile(fullPath, Buffer.from(await file.arrayBuffer()));
 
         attachmentName = file.name;

@@ -19,6 +19,14 @@ Repository: `https://github.com/HamzaShah1212/Marketing.git`
 3. Set build & start commands:
    - **Build command**: `npm install && npm run build`
    - **Start command**: `npm start`
+4. Uploads are stored in folders inside the app root, matching the original
+   `Marketing-main` setup:
+   - `uploads/tasks`
+   - `uploads/chat`
+   - `uploads/projects`
+5. Before deploying, back up the currently active `uploads` directory (for
+   example, `hbuilds/current/nodejs/uploads`) and restore it into the same
+   location after deployment. Redeployments may replace app-root files.
 
 ---
 

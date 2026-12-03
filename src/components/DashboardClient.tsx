@@ -97,7 +97,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [sourceFilter, setSourceFilter] = useState("All");
   const [deptFilter, setDeptFilter] = useState("All");
   const [quickFilter, setQuickFilter] = useState<
-    "all" | "overdue" | "awaiting"
+    "all" | "overdue" | "awaiting" | "today" | "pending" | "delivered" | "approved"
   >("all");
 
   // Modals
@@ -571,6 +571,10 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       if (sourceFilter === "task" && t.source === "content_plan")
         return false;
       if (quickFilter === "awaiting" && t.status !== "Completed") return false;
+      if (quickFilter === "today" && t.deadline !== todayStr) return false;
+      if (quickFilter === "pending" && t.status !== "Pending") return false;
+      if (quickFilter === "delivered" && t.status !== "Completed") return false;
+      if (quickFilter === "approved" && t.status !== "Approved") return false;
       if (
         quickFilter === "overdue" &&
         !(
@@ -1326,14 +1330,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     { id: "all", label: "All" },
                     { id: "awaiting", label: "Awaiting Approval" },
                     { id: "overdue", label: "Overdue" },
+                    { id: "today", label: "Today" },
+                    { id: "pending", label: "Pending" },
+                    { id: "delivered", label: "Delivered" },
+                    { id: "approved", label: "Approved" },
                   ].map((pill) => (
                     <button
                       key={pill.id}
-                      onClick={() =>
-                        setQuickFilter(
-                          pill.id as "all" | "overdue" | "awaiting"
-                        )
-                      }
+                      onClick={() => setQuickFilter(pill.id as typeof quickFilter)}
                       className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
                         quickFilter === pill.id
                           ? "bg-[#0263b7] text-white"

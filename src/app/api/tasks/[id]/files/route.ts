@@ -4,8 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
-
-const UPLOAD_DIR = path.join(process.cwd(), "uploads", "tasks");
+import { getUploadDirectory, getUploadPath } from "@/lib/uploads";
 
 export async function POST(
   req: NextRequest,
@@ -53,14 +52,15 @@ export async function POST(
       );
     }
 
-    await mkdir(UPLOAD_DIR, { recursive: true });
+    const uploadDir = getUploadDirectory("tasks");
+    await mkdir(uploadDir, { recursive: true });
     const savedFiles = [];
 
     for (const file of files) {
       if (!(file instanceof File) || file.size === 0) continue;
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
       const uniqueName = `${Date.now()}_${crypto.randomBytes(4).toString("hex")}_${safeName}`;
-      const fullPath = path.join(UPLOAD_DIR, uniqueName);
+      const fullPath = path.join(uploadDir, uniqueName);
       const buffer = Buffer.from(await file.arrayBuffer());
       await writeFile(fullPath, buffer);
 
@@ -176,8 +176,7 @@ export async function DELETE(
     }
   }
 
-  const fileNameOnly = path.basename(String(fileRow.file_path));
-  const absPath = path.join(process.cwd(), "uploads", "tasks", fileNameOnly);
+  const absPath = getUploadPath("tasks", String(fileRow.file_path));
   await unlink(absPath).catch(() => {});
   await db.execute({ sql: "DELETE FROM task_files WHERE id = ?", args: [fileId] });
 

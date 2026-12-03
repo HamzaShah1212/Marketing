@@ -14,7 +14,7 @@ export async function GET() {
     sql: `SELECT id, name, description, start_date, end_date, organization_id, created_by, created_at
           FROM projects
           ${isSuper ? "" : "WHERE organization_id = ?"}
-          ORDER BY id DESC`,
+          ORDER BY LOWER(name) ASC, id ASC`,
     args: isSuper ? [] : [session.organization_id || 1],
   });
 

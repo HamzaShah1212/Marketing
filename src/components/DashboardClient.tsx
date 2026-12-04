@@ -816,7 +816,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       )}
 
       {/* Left Sidebar (Desktop) */}
-      <aside className="hidden md:flex md:w-64 md:flex-col bg-white border-r border-slate-200 shrink-0">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white md:flex">
         <div className="p-5 border-b border-slate-100 flex flex-col items-center text-center">
           {currentOrgLogo ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -944,7 +944,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       </aside>
 
       {/* Mobile Header + Drawer */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex min-w-0 flex-1 flex-col md:ml-64">
         <header className="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <button

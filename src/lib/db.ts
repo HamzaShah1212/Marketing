@@ -138,6 +138,10 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(200) NOT NULL,
       description TEXT,
+      instagram_url TEXT,
+      facebook_url TEXT,
+      youtube_url TEXT,
+      tiktok_url TEXT,
       start_date VARCHAR(30),
       end_date VARCHAR(30),
       organization_id INT NULL,
@@ -310,6 +314,14 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute(sql);
   }
 
+  for (const column of ["instagram_url", "facebook_url", "youtube_url", "tiktok_url"]) {
+    try {
+      await db.execute(`SELECT ${column} FROM projects LIMIT 1`);
+    } catch {
+      await db.execute(`ALTER TABLE projects ADD COLUMN ${column} TEXT`);
+    }
+  }
+
   // Safely add source column to existing MySQL tasks table if missing
   try {
     await db.execute("SELECT source FROM tasks LIMIT 1");
@@ -366,6 +378,10 @@ async function initTursoSchemaAndSeed(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       description TEXT,
+      instagram_url TEXT,
+      facebook_url TEXT,
+      youtube_url TEXT,
+      tiktok_url TEXT,
       start_date TEXT,
       end_date TEXT,
       organization_id INTEGER,
@@ -564,6 +580,11 @@ async function initTursoSchemaAndSeed(
   }
 
   const projCols = await db.execute("PRAGMA table_info(projects)");
+  for (const column of ["instagram_url", "facebook_url", "youtube_url", "tiktok_url"]) {
+    if (!projCols.rows.some((r) => r.name === column)) {
+      await db.execute(`ALTER TABLE projects ADD COLUMN ${column} TEXT`);
+    }
+  }
   if (!projCols.rows.some((r) => r.name === "organization_id")) {
     await db.execute("ALTER TABLE projects ADD COLUMN organization_id INTEGER");
     await db.execute("UPDATE projects SET organization_id = 1 WHERE organization_id IS NULL");

@@ -38,6 +38,10 @@ export interface ProjectDTO {
   id: number;
   name: string;
   description: string | null;
+  instagram_url: string | null;
+  facebook_url: string | null;
+  youtube_url: string | null;
+  tiktok_url: string | null;
   start_date: string | null;
   end_date: string | null;
   organization_id: number | null;

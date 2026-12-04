@@ -64,6 +64,9 @@ export default function ProductivityView({
   const [projectId, setProjectId] = useState("All");
   const [search, setSearch] = useState("");
   const [displayMode, setDisplayMode] = useState<DisplayMode>("cards");
+  const [expandedProjectLists, setExpandedProjectLists] = useState<
+    Record<number, boolean>
+  >({});
 
   const today = new Date();
   const todayStart = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
@@ -715,7 +718,14 @@ export default function ProductivityView({
                     </p>
                     {item.projectWork.length ? (
                       <div className="flex flex-wrap gap-1.5">
-                        {item.projectWork.slice(0, 4).map((project) => (
+                        {item.projectWork
+                          .slice(
+                            0,
+                            expandedProjectLists[item.user.id]
+                              ? undefined
+                              : 4
+                          )
+                          .map((project) => (
                           <span
                             key={project.id ?? "general"}
                             className="max-w-full truncate rounded-full bg-blue-50 px-2.5 py-1 text-[10px] text-blue-800"
@@ -723,20 +733,25 @@ export default function ProductivityView({
                           >
                             {project.name} · {project.count}
                           </span>
-                        ))}
+                          ))}
                         {item.projectWork.length > 4 && (
-                          <span
-                            className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] text-slate-600"
-                            title={item.projectWork
-                              .slice(4)
-                              .map(
-                                (project) =>
-                                  `${project.name}: ${project.count} task${project.count === 1 ? "" : "s"}`
-                              )
-                              .join(", ")}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedProjectLists((current) => ({
+                                ...current,
+                                [item.user.id]: !current[item.user.id],
+                              }))
+                            }
+                            aria-expanded={Boolean(
+                              expandedProjectLists[item.user.id]
+                            )}
+                            className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-200"
                           >
-                            +{item.projectWork.length - 4} more
-                          </span>
+                            {expandedProjectLists[item.user.id]
+                              ? "Show less"
+                              : `+${item.projectWork.length - 4} more`}
+                          </button>
                         )}
                       </div>
                     ) : (

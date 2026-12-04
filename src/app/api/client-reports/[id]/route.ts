@@ -46,22 +46,29 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invalid report content." }, { status: 400 });
     }
     const title = typeof body.title === "string" ? body.title.trim() : "";
+    const reportType =
+      body.report_type === undefined ? "Monthly" : body.report_type;
     const periodLabel =
       typeof body.period_label === "string" ? body.period_label.trim() : "";
     const metrics = body.metrics;
     const workItems = body.work_items;
+    const links = body.links;
     const summary = typeof body.summary === "string" ? body.summary : "";
     const nextPlan = typeof body.next_plan === "string" ? body.next_plan : "";
     const status = body.status === "Published" ? "Published" : "Draft";
     if (
       !title ||
       !periodLabel ||
+      (reportType !== "Weekly" && reportType !== "Monthly") ||
       !Array.isArray(metrics) ||
       !Array.isArray(workItems) ||
+      !Array.isArray(links) ||
       metrics.some((item) => !isRecord(item)) ||
       workItems.some((item) => !isRecord(item)) ||
+      links.some((item) => !isRecord(item)) ||
       metrics.length > 12 ||
       workItems.length > 50 ||
+      links.length > 20 ||
       (body.summary !== undefined && typeof body.summary !== "string") ||
       (body.next_plan !== undefined && typeof body.next_plan !== "string")
     ) {
@@ -85,21 +92,48 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         status: typeof work.status === "string" ? work.status.trim().slice(0, 60) : "",
       };
     });
+    const cleanLinks: { title: string; url: string }[] = [];
+    for (const item of links) {
+      if (!isRecord(item)) continue;
+      const linkTitle = typeof item.title === "string" ? item.title.trim().slice(0, 100) : "";
+      const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
+      if (!linkTitle && !rawUrl) continue;
+      if (rawUrl.length > 2048) {
+        return NextResponse.json({ error: "Shared link URLs must be 2048 characters or fewer." }, { status: 400 });
+      }
+      let url: URL;
+      try {
+        url = new URL(rawUrl);
+      } catch {
+        return NextResponse.json({ error: "Enter a valid URL for each shared link." }, { status: 400 });
+      }
+      if (
+        (url.protocol !== "https:" && url.protocol !== "http:") ||
+        url.username ||
+        url.password ||
+        !linkTitle
+      ) {
+        return NextResponse.json({ error: "Shared links must have a title and a valid HTTP or HTTPS URL." }, { status: 400 });
+      }
+      cleanLinks.push({ title: linkTitle, url: url.toString() });
+    }
 
     await authorized.db.execute({
       sql: `UPDATE client_reports
-            SET title = ?, period_label = ?, metrics = ?, summary = ?, work_items = ?,
-                next_plan = ?, status = ?,
+            SET title = ?, report_type = ?, period_label = ?, metrics = ?, summary = ?,
+                work_items = ?, next_plan = ?, links = ?, status = ?,
                 published_at = CASE WHEN ? = 'Published' THEN datetime('now') ELSE NULL END,
                 updated_at = datetime('now')
             WHERE id = ?`,
       args: [
         title.slice(0, 255),
+        reportType,
         periodLabel.slice(0, 100),
         JSON.stringify(cleanMetrics),
         summary.slice(0, 10000),
         JSON.stringify(cleanWorkItems),
         nextPlan.slice(0, 10000),
+        JSON.stringify(cleanLinks),
         status,
         status,
         id,

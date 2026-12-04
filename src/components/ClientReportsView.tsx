@@ -13,16 +13,19 @@ import type { ProjectDTO } from "@/lib/types";
 
 type Metric = { label: string; value: string; change: string };
 type WorkItem = { title: string; status: string };
+type SharedLink = { title: string; url: string };
 type Report = {
   id: number;
   project_id: number;
   project_name: string;
   title: string;
+  report_type: "Weekly" | "Monthly";
   period_label: string;
   metrics: Metric[];
   summary: string;
   work_items: WorkItem[];
   next_plan: string;
+  links: SharedLink[];
   image_paths: string[];
   status: "Draft" | "Published";
   share_token: string;
@@ -35,17 +38,20 @@ interface ClientReportsViewProps {
 
 const emptyMetric = (): Metric => ({ label: "", value: "", change: "" });
 const emptyWorkItem = (): WorkItem => ({ title: "", status: "Completed" });
+const emptyLink = (): SharedLink => ({ title: "", url: "" });
 
 export default function ClientReportsView({ projects }: ClientReportsViewProps) {
   const [reports, setReports] = useState<Report[]>([]);
   const [reportId, setReportId] = useState<number | null>(null);
   const [projectId, setProjectId] = useState(projects[0]?.id || 0);
   const [title, setTitle] = useState("");
+  const [reportType, setReportType] = useState<"Weekly" | "Monthly">("Monthly");
   const [period, setPeriod] = useState("");
   const [metrics, setMetrics] = useState<Metric[]>([emptyMetric()]);
   const [summary, setSummary] = useState("");
   const [workItems, setWorkItems] = useState<WorkItem[]>([emptyWorkItem()]);
   const [nextPlan, setNextPlan] = useState("");
+  const [links, setLinks] = useState<SharedLink[]>([]);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -105,11 +111,13 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
     setReportId(null);
     setProjectId(projects[0]?.id || 0);
     setTitle("");
+    setReportType("Monthly");
     setPeriod("");
     setMetrics([emptyMetric()]);
     setSummary("");
     setWorkItems([emptyWorkItem()]);
     setNextPlan("");
+    setLinks([]);
     setImageFiles([]);
     setError("");
     setNotice("");
@@ -119,11 +127,13 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
     setReportId(report.id);
     setProjectId(report.project_id);
     setTitle(report.title);
+    setReportType(report.report_type || "Monthly");
     setPeriod(report.period_label);
     setMetrics(report.metrics.length ? report.metrics : [emptyMetric()]);
     setSummary(report.summary);
     setWorkItems(report.work_items.length ? report.work_items : [emptyWorkItem()]);
     setNextPlan(report.next_plan);
+    setLinks(report.links || []);
     setImageFiles([]);
     setError("");
     setNotice("");
@@ -153,6 +163,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
             body: JSON.stringify({
               project_id: projectId,
               title: title.trim(),
+              report_type: reportType,
               period_label: period.trim(),
             }),
           })
@@ -163,11 +174,13 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
 
       const reportBody = {
         title,
+        report_type: reportType,
         period_label: period,
         metrics: metrics.filter((metric) => metric.label.trim() || metric.value.trim()),
         summary,
         work_items: workItems.filter((item) => item.title.trim()),
         next_plan: nextPlan,
+        links: links.filter((link) => link.title.trim() || link.url.trim()),
         status: "Draft",
       };
       await parseResponse(
@@ -282,7 +295,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
                   }`}
                 >
                   <span className="block truncate text-sm font-semibold text-slate-800">{report.title}</span>
-                  <span className="mt-1 block truncate text-xs text-slate-500">{report.project_name} · {report.period_label}</span>
+                  <span className="mt-1 block truncate text-xs text-slate-500">{report.project_name} · {report.report_type || "Monthly"} · {report.period_label}</span>
                   <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                     report.status === "Published" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
                   }`}>{report.status}</span>
@@ -316,8 +329,15 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
                 </select>
               </label>
               <label className="text-sm font-semibold text-slate-700">
+                Report frequency
+                <select className={`${inputClass} mt-1.5`} value={reportType} onChange={(event) => setReportType(event.target.value as "Weekly" | "Monthly")}>
+                  <option value="Weekly">Weekly report</option>
+                  <option value="Monthly">Monthly report</option>
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-slate-700">
                 Reporting period
-                <input className={`${inputClass} mt-1.5`} value={period} onChange={(event) => setPeriod(event.target.value)} placeholder="e.g. April 1–30, 2025" />
+                <input className={`${inputClass} mt-1.5`} value={period} onChange={(event) => setPeriod(event.target.value)} placeholder={reportType === "Weekly" ? "e.g. Dec 1–7, 2026" : "e.g. December 2026"} />
               </label>
               <label className="text-sm font-semibold text-slate-700 sm:col-span-2">
                 Report title
@@ -379,6 +399,28 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
           <section className={sectionClass}>
             <h2 className="font-bold text-slate-900">Next steps</h2>
             <textarea className={`${inputClass} mt-3 min-h-28 resize-y`} value={nextPlan} onChange={(event) => setNextPlan(event.target.value)} placeholder="Outline upcoming priorities and planned work." />
+          </section>
+
+          <section className={sectionClass}>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-slate-900">Links to share</h2>
+                <p className="mt-1 text-xs text-slate-500">Add documents, designs, dashboards, or other client resources.</p>
+              </div>
+              <button type="button" disabled={links.length >= 20} onClick={() => setLinks([...links, emptyLink()])} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                <Plus className="mr-1 inline h-3.5 w-3.5" /> Add link
+              </button>
+            </div>
+            {links.length === 0 && <p className="text-sm text-slate-500">No share links added.</p>}
+            <div className="space-y-3">
+              {links.map((link, index) => (
+                <div key={index} className="grid gap-2 sm:grid-cols-[0.8fr_1.2fr_auto]">
+                  <input aria-label="Link title" className={inputClass} value={link.title} onChange={(event) => setLinks(links.map((item, i) => i === index ? { ...item, title: event.target.value } : item))} placeholder="Link name (e.g. Design file)" />
+                  <input aria-label="Share URL" type="url" className={inputClass} value={link.url} onChange={(event) => setLinks(links.map((item, i) => i === index ? { ...item, url: event.target.value } : item))} placeholder="https://..." />
+                  <button type="button" aria-label="Remove link" onClick={() => setLinks(links.filter((_, i) => i !== index))} className="rounded-lg px-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
+                </div>
+              ))}
+            </div>
           </section>
 
           <section className={sectionClass}>

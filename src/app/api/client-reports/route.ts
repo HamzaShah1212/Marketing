@@ -34,11 +34,13 @@ export async function GET() {
       project_id: Number(row.project_id),
       project_name: String(row.project_name),
       title: String(row.title),
+      report_type: String(row.report_type || "Monthly"),
       period_label: String(row.period_label),
       metrics: JSON.parse(String(row.metrics || "[]")),
       summary: row.summary ? String(row.summary) : "",
       work_items: JSON.parse(String(row.work_items || "[]")),
       next_plan: row.next_plan ? String(row.next_plan) : "",
+      links: JSON.parse(String(row.links || "[]")),
       image_paths: JSON.parse(String(row.image_paths || "[]")),
       status: String(row.status),
       share_token: String(row.share_token),
@@ -61,7 +63,15 @@ export async function POST(request: NextRequest) {
     const projectId = Number(body.project_id);
     const title = String(body.title || "").trim();
     const periodLabel = String(body.period_label || "").trim();
-    if (!Number.isInteger(projectId) || projectId < 1 || !title || !periodLabel) {
+    const reportType =
+      body.report_type === undefined ? "Monthly" : body.report_type;
+    if (
+      !Number.isInteger(projectId) ||
+      projectId < 1 ||
+      !title ||
+      !periodLabel ||
+      (reportType !== "Weekly" && reportType !== "Monthly")
+    ) {
       return NextResponse.json(
         { error: "Project, report title, and reporting period are required." },
         { status: 400 }
@@ -85,10 +95,10 @@ export async function POST(request: NextRequest) {
     const token = randomBytes(32).toString("hex");
     const result = await db.execute({
       sql: `INSERT INTO client_reports
-              (organization_id, project_id, title, period_label, metrics, summary,
-               work_items, next_plan, image_paths, status, share_token, created_by)
-            VALUES (?, ?, ?, ?, '[]', '', '[]', '', '[]', 'Draft', ?, ?)`,
-      args: [organizationId, projectId, title, periodLabel, token, session.id],
+              (organization_id, project_id, title, report_type, period_label, metrics,
+               summary, work_items, next_plan, links, image_paths, status, share_token, created_by)
+            VALUES (?, ?, ?, ?, ?, '[]', '', '[]', '', '[]', '[]', 'Draft', ?, ?)`,
+      args: [organizationId, projectId, title, reportType, periodLabel, token, session.id],
     });
 
     return NextResponse.json(

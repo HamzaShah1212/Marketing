@@ -156,11 +156,13 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       organization_id INT NOT NULL,
       project_id INT NOT NULL,
       title VARCHAR(255) NOT NULL,
+      report_type VARCHAR(20) NOT NULL DEFAULT 'Monthly',
       period_label VARCHAR(100) NOT NULL,
       metrics TEXT NOT NULL,
       summary TEXT,
       work_items TEXT NOT NULL,
       next_plan TEXT,
+      links TEXT NOT NULL,
       image_paths TEXT NOT NULL,
       status VARCHAR(20) NOT NULL DEFAULT 'Draft',
       share_token VARCHAR(64) NOT NULL UNIQUE,
@@ -345,6 +347,17 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     }
   }
 
+  for (const [column, definition] of [
+    ["report_type", "VARCHAR(20) NOT NULL DEFAULT 'Monthly'"],
+    ["links", "TEXT NULL"],
+  ]) {
+    try {
+      await db.execute(`SELECT ${column} FROM client_reports LIMIT 1`);
+    } catch {
+      await db.execute(`ALTER TABLE client_reports ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
   try {
     await db.execute("SELECT completed_at FROM tasks LIMIT 1");
   } catch {
@@ -425,11 +438,13 @@ async function initTursoSchemaAndSeed(
       organization_id INTEGER NOT NULL,
       project_id INTEGER NOT NULL,
       title TEXT NOT NULL,
+      report_type TEXT NOT NULL DEFAULT 'Monthly' CHECK(report_type IN ('Weekly', 'Monthly')),
       period_label TEXT NOT NULL,
       metrics TEXT NOT NULL DEFAULT '[]',
       summary TEXT,
       work_items TEXT NOT NULL DEFAULT '[]',
       next_plan TEXT,
+      links TEXT NOT NULL DEFAULT '[]',
       image_paths TEXT NOT NULL DEFAULT '[]',
       status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Published')),
       share_token TEXT NOT NULL UNIQUE,
@@ -640,6 +655,18 @@ async function initTursoSchemaAndSeed(
   if (!projCols.rows.some((r) => r.name === "organization_id")) {
     await db.execute("ALTER TABLE projects ADD COLUMN organization_id INTEGER");
     await db.execute("UPDATE projects SET organization_id = 1 WHERE organization_id IS NULL");
+  }
+
+  const reportCols = await db.execute("PRAGMA table_info(client_reports)");
+  if (!reportCols.rows.some((r) => r.name === "report_type")) {
+    await db.execute(
+      "ALTER TABLE client_reports ADD COLUMN report_type TEXT NOT NULL DEFAULT 'Monthly'"
+    );
+  }
+  if (!reportCols.rows.some((r) => r.name === "links")) {
+    await db.execute(
+      "ALTER TABLE client_reports ADD COLUMN links TEXT NOT NULL DEFAULT '[]'"
+    );
   }
 
   const taskCols = await db.execute("PRAGMA table_info(tasks)");

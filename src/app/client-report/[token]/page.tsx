@@ -4,6 +4,7 @@ import { ensureDbInitialized } from "@/lib/db";
 type PageProps = { params: Promise<{ token: string }> };
 type Metric = { label: string; value: string; change: string };
 type WorkItem = { title: string; status: string };
+type SharedLink = { title: string; url: string };
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +14,9 @@ export default async function ClientReportPage({ params }: PageProps) {
 
   const db = await ensureDbInitialized();
   const result = await db.execute({
-    sql: `SELECT r.title, r.period_label, r.metrics, r.summary, r.work_items,
-                 r.next_plan, r.image_paths, r.published_at, p.name AS project_name
+    sql: `SELECT r.title, r.report_type, r.period_label, r.metrics, r.summary,
+                 r.work_items, r.next_plan, r.links, r.image_paths, r.published_at,
+                 p.name AS project_name
           FROM client_reports r
           JOIN projects p ON p.id = r.project_id
           WHERE r.share_token = ? AND r.status = 'Published'
@@ -26,6 +28,7 @@ export default async function ClientReportPage({ params }: PageProps) {
 
   const metrics = JSON.parse(String(row.metrics || "[]")) as Metric[];
   const workItems = JSON.parse(String(row.work_items || "[]")) as WorkItem[];
+  const links = JSON.parse(String(row.links || "[]")) as SharedLink[];
   const images = JSON.parse(String(row.image_paths || "[]")) as string[];
   const imageUrl = (filename: string) =>
     `/api/shared-client-reports/${token}/images/${encodeURIComponent(filename)}`;
@@ -41,6 +44,9 @@ export default async function ClientReportPage({ params }: PageProps) {
             {String(row.title)}
           </h1>
           <p className="mt-3 text-blue-100">{String(row.period_label)}</p>
+          <span className="mt-4 inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">
+            {String(row.report_type || "Monthly")} report
+          </span>
         </header>
 
         <div className="space-y-10 px-6 py-8 sm:px-10 sm:py-10">
@@ -81,6 +87,37 @@ export default async function ClientReportPage({ params }: PageProps) {
             <section>
               <h2 className="text-xl font-bold">Next Steps</h2>
               <p className="mt-3 whitespace-pre-wrap leading-7 text-slate-600">{String(row.next_plan)}</p>
+            </section>
+          )}
+
+          {links.length > 0 && (
+            <section>
+              <h2 className="text-xl font-bold">Shared links</h2>
+              <ul className="mt-4 space-y-3">
+                {links.map((link, index) => {
+                  let safeUrl: string;
+                  try {
+                    const parsed = new URL(link.url);
+                    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+                    safeUrl = parsed.toString();
+                  } catch {
+                    return null;
+                  }
+                  return (
+                    <li key={`${link.title}-${index}`}>
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 font-semibold text-blue-800 hover:bg-blue-100"
+                      >
+                        {link.title}
+                        <span aria-hidden="true">↗</span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
           )}
 

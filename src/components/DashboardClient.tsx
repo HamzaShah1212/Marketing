@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
+  BarChart3,
   Building2,
   Calendar,
   CalendarCheck,
@@ -49,6 +50,7 @@ import DeadlinesView from "./DeadlinesView";
 import AttendanceView from "./AttendanceView";
 import ProjectFilesView from "./ProjectFilesView";
 import ContentPlanView from "./ContentPlanView";
+import ProductivityView from "./ProductivityView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -62,6 +64,7 @@ type ActiveTab =
   | "notifications"
   | "deadlines"
   | "attendance"
+  | "productivity"
   | "project_files"
   | "files"
   | "projects"
@@ -759,6 +762,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "attendance",
       label: "Mark Attendance",
       icon: <CalendarCheck className="w-4 h-4" />,
+    },
+    {
+      id: "productivity",
+      label: "Productivity",
+      icon: <BarChart3 className="w-4 h-4" />,
+      adminOnly: true,
     },
     {
       id: "project_files",
@@ -1779,6 +1788,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               users={users}
               onNotify={(msg) => showToast(msg)}
             />
+          )}
+
+          {/* ==================== PRODUCTIVITY TAB ==================== */}
+          {activeTab === "productivity" && isAdmin && (
+            <ProductivityView users={users} tasks={tasks} />
           )}
 
           {/* ==================== PROJECT FILES TAB ==================== */}

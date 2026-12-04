@@ -100,6 +100,7 @@ export async function GET(req: NextRequest) {
     creator_name: r.creator_name ? String(r.creator_name) : null,
     approved_by: r.approved_by ? Number(r.approved_by) : null,
     approved_at: r.approved_at ? String(r.approved_at) : null,
+    completed_at: r.completed_at ? String(r.completed_at) : null,
     created_at: String(r.created_at),
     source: r.source ? String(r.source) : "task",
     file_count: Number(r.file_count ?? 0),

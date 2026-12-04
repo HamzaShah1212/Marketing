@@ -165,6 +165,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       assigned_by INT NULL,
       approved_by INT NULL,
       approved_at VARCHAR(40),
+      completed_at VARCHAR(40),
       source VARCHAR(30) DEFAULT 'task',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
@@ -322,6 +323,12 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     }
   }
 
+  try {
+    await db.execute("SELECT completed_at FROM tasks LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE tasks ADD COLUMN completed_at VARCHAR(40)");
+  }
+
   // Safely add source column to existing MySQL tasks table if missing
   try {
     await db.execute("SELECT source FROM tasks LIMIT 1");
@@ -405,6 +412,7 @@ async function initTursoSchemaAndSeed(
       assigned_by INTEGER,
       approved_by INTEGER,
       approved_at TEXT,
+      completed_at TEXT,
       source TEXT DEFAULT 'task',
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
@@ -597,6 +605,9 @@ async function initTursoSchemaAndSeed(
   }
   if (!taskCols.rows.some((r) => r.name === "source")) {
     await db.execute("ALTER TABLE tasks ADD COLUMN source TEXT DEFAULT 'task'");
+  }
+  if (!taskCols.rows.some((r) => r.name === "completed_at")) {
+    await db.execute("ALTER TABLE tasks ADD COLUMN completed_at TEXT");
   }
 
   const cpCols = await db.execute("PRAGMA table_info(content_plans)");

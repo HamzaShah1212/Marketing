@@ -89,6 +89,7 @@ export async function GET(
       creator_name: task.creator_name ? String(task.creator_name) : null,
       approved_by: task.approved_by ? Number(task.approved_by) : null,
       approved_at: task.approved_at ? String(task.approved_at) : null,
+      completed_at: task.completed_at ? String(task.completed_at) : null,
       created_at: String(task.created_at),
     },
     files: filesRes.rows.map((f) => ({
@@ -169,8 +170,14 @@ export async function PATCH(
     }
 
     await db.execute({
-      sql: "UPDATE tasks SET status = ? WHERE id = ?",
-      args: [nextStatus, taskId],
+      sql: `UPDATE tasks
+            SET status = ?,
+                completed_at = CASE
+                  WHEN ? = 'Completed' THEN COALESCE(completed_at, datetime('now'))
+                  ELSE NULL
+                END
+            WHERE id = ?`,
+      args: [nextStatus, nextStatus, taskId],
     });
 
     // Notify Admins when an employee updates status
@@ -197,8 +204,14 @@ export async function PATCH(
   if (body.action === "approve" || body.action === "reject") {
     const newStatus = body.action === "approve" ? "Approved" : "Rejected";
     await db.execute({
-      sql: "UPDATE tasks SET status = ?, approved_by = ?, approved_at = datetime('now') WHERE id = ?",
-      args: [newStatus, session.id, taskId],
+      sql: `UPDATE tasks
+            SET status = ?, approved_by = ?, approved_at = datetime('now'),
+                completed_at = CASE
+                  WHEN ? = 'Approved' THEN COALESCE(completed_at, datetime('now'))
+                  ELSE NULL
+                END
+            WHERE id = ?`,
+      args: [newStatus, session.id, newStatus, taskId],
     });
 
     if (existing.assigned_to) {
@@ -294,7 +307,11 @@ export async function PATCH(
 
   await db.execute({
     sql: `UPDATE tasks
-          SET title = ?, description = ?, project_id = ?, assigned_to = ?, priority = ?, status = ?, deadline = ?
+          SET title = ?, description = ?, project_id = ?, assigned_to = ?, priority = ?, status = ?, deadline = ?,
+              completed_at = CASE
+                WHEN ? IN ('Completed', 'Approved') THEN COALESCE(completed_at, datetime('now'))
+                ELSE NULL
+              END
           WHERE id = ?`,
     args: [
       title,
@@ -304,6 +321,7 @@ export async function PATCH(
       priority,
       status,
       deadline,
+      status,
       taskId,
     ],
   });

@@ -99,6 +99,7 @@ export interface TaskDTO {
   creator_name: string | null;
   approved_by: number | null;
   approved_at: string | null;
+  completed_at: string | null;
   created_at: string;
   source?: string | null;
   file_count: number;

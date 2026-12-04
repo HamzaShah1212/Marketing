@@ -120,6 +120,13 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   // New project form
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDesc, setNewProjectDesc] = useState("");
+  const [projectSocialLinks, setProjectSocialLinks] = useState({
+    instagram_url: "",
+    facebook_url: "",
+    youtube_url: "",
+    tiktok_url: "",
+  });
+  const [editingProject, setEditingProject] = useState<ProjectDTO | null>(null);
 
   // New organization form (SuperAdmin)
   const [orgName, setOrgName] = useState("");
@@ -418,19 +425,55 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     e.preventDefault();
     if (!newProjectName.trim()) return;
     const res = await fetch("/api/projects", {
-      method: "POST",
+      method: editingProject ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        ...(editingProject ? { id: editingProject.id } : {}),
         name: newProjectName,
         description: newProjectDesc,
+        ...projectSocialLinks,
       }),
     });
     if (res.ok) {
       setNewProjectName("");
       setNewProjectDesc("");
-      showToast("Project created.");
+      setProjectSocialLinks({
+        instagram_url: "",
+        facebook_url: "",
+        youtube_url: "",
+        tiktok_url: "",
+      });
+      showToast(editingProject ? "Project updated." : "Project created.");
+      setEditingProject(null);
       fetchAll();
+    } else {
+      const data = await res.json();
+      showToast(data.error || "Unable to save project.");
     }
+  }
+
+  function handleEditProject(project: ProjectDTO) {
+    setEditingProject(project);
+    setNewProjectName(project.name);
+    setNewProjectDesc(project.description || "");
+    setProjectSocialLinks({
+      instagram_url: project.instagram_url || "",
+      facebook_url: project.facebook_url || "",
+      youtube_url: project.youtube_url || "",
+      tiktok_url: project.tiktok_url || "",
+    });
+  }
+
+  function cancelProjectEdit() {
+    setEditingProject(null);
+    setNewProjectName("");
+    setNewProjectDesc("");
+    setProjectSocialLinks({
+      instagram_url: "",
+      facebook_url: "",
+      youtube_url: "",
+      tiktok_url: "",
+    });
   }
 
   async function handleDeleteProject(projectId: number) {
@@ -1777,13 +1820,24 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           {/* ==================== PROJECTS TAB (screenshot 4) ==================== */}
           {activeTab === "projects" && isAdmin && (
             <div className="space-y-4">
-              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-slate-900">
-                  All Projects
-                </h2>
+              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    All Projects
+                  </h2>
+                  {editingProject && (
+                    <button
+                      type="button"
+                      onClick={cancelProjectEdit}
+                      className="text-xs font-medium text-slate-600 hover:text-slate-900"
+                    >
+                      Cancel editing
+                    </button>
+                  )}
+                </div>
                 <form
                   onSubmit={handleCreateProject}
-                  className="flex flex-wrap gap-2"
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
                 >
                   <input
                     type="text"
@@ -1798,37 +1852,101 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     value={newProjectDesc}
                     onChange={(e) => setNewProjectDesc(e.target.value)}
                     placeholder="Description..."
-                    className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
                   />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Create New Project
-                  </button>
+                  {(
+                    [
+                      ["instagram_url", "Instagram URL"],
+                      ["facebook_url", "Facebook URL"],
+                      ["youtube_url", "YouTube URL"],
+                      ["tiktok_url", "TikTok URL"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <input
+                      key={field}
+                      type="text"
+                      value={projectSocialLinks[field]}
+                      onChange={(e) =>
+                        setProjectSocialLinks((current) => ({
+                          ...current,
+                          [field]: e.target.value,
+                        }))
+                      }
+                      placeholder={label}
+                      aria-label={label}
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                    />
+                  ))}
+                  <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {editingProject ? (
+                        "Save Project"
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5" />
+                          Create New Project
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </form>
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
                       <th className="px-4 py-3">Name</th>
                       <th className="px-4 py-3">Description</th>
+                      <th className="px-4 py-3">Social Media</th>
                       <th className="px-4 py-3">Start Date</th>
                       <th className="px-4 py-3">End Date</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {projects.map((p) => (
+                    {projects.map((p) => {
+                      const socialLinks = (
+                        [
+                          ["Instagram", p.instagram_url],
+                          ["Facebook", p.facebook_url],
+                          ["YouTube", p.youtube_url],
+                          ["TikTok", p.tiktok_url],
+                        ] as const
+                      ).flatMap(([label, url]) =>
+                        url ? [{ label, url }] : []
+                      );
+
+                      return (
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3 font-semibold text-slate-900">
                           {p.name}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {p.description || "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            {socialLinks.length ? (
+                              socialLinks.map(({ label, url }) => (
+                                <a
+                                  key={label}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-medium text-[#0263b7] hover:underline"
+                                >
+                                  {label}
+                                </a>
+                              ))
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {p.start_date || "—"}
@@ -1838,6 +1956,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <button
+                            type="button"
+                            onClick={() => handleEditProject(p)}
+                            title={`Edit ${p.name}`}
+                            className="mr-2 p-1.5 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
                             onClick={() => handleDeleteProject(p.id)}
                             className="p-1.5 rounded bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
                           >
@@ -1845,9 +1971,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
+                </div>
               </div>
             </div>
           )}

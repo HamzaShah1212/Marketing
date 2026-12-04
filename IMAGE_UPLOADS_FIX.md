@@ -7,6 +7,7 @@ Uploads ab original `Marketing-main` ki tarah app root ke andar save hoti hain:
 - `uploads/tasks`
 - `uploads/chat`
 - `uploads/projects`
+- `uploads/client-reports`
 
 Naya code `UPLOADS_DIR` environment variable use nahi karta.
 
@@ -14,7 +15,7 @@ Naya code `UPLOADS_DIR` environment variable use nahi karta.
 
 1. Hostinger **File Manager** mein purana app `uploads` folder backup lein.
 2. Naya code deploy/restart karein.
-3. Backup ke andar ke `tasks`, `chat`, aur `projects` folders ko deploy ki
+3. Backup ke andar ke `tasks`, `chat`, `projects`, aur `client-reports` folders ko deploy ki
    `uploads` directory mein restore karein.
 4. Deploy ke baad purani images aur nayi file upload dono verify karein.
 
@@ -30,7 +31,9 @@ Changes **current Next.js project folder** mein kiye gaye:
 Yeh nested `Marketing-main/` copy ya alag PHP project
 `/home/dollor/Desktop/TaskMangement` nahi hai. Upload storage ka shared helper
 `src/lib/uploads.ts` hai. Task, chat, aur project upload/read routes is helper ko
-use karte hain. Hostinger configuration steps `HOSTINGER_DEPLOY.md` mein bhi hain.
+use karte hain. Client report images bhi `uploads/client-reports` mein save hoti
+hain; client share link sirf published report ki attached images dikhata hai.
+Hostinger configuration steps `HOSTINGER_DEPLOY.md` mein bhi hain.
 
 Code yahan update hua hai; Hostinger environment variable set karna, files copy
 karna, aur GitHub par push/redeploy karna abhi baqi hai.

@@ -24,6 +24,7 @@ Repository: `https://github.com/HamzaShah1212/Marketing.git`
    - `uploads/tasks`
    - `uploads/chat`
    - `uploads/projects`
+   - `uploads/client-reports`
 5. Before deploying, back up the currently active `uploads` directory (for
    example, `hbuilds/current/nodejs/uploads`) and restore it into the same
    location after deployment. Redeployments may replace app-root files.
@@ -42,7 +43,7 @@ Repository: `https://github.com/HamzaShah1212/Marketing.git`
    - `MYSQL_DATABASE=your_mysql_database_name`
    - `JWT_SECRET=your-long-random-secret`
    - `FORCE_HTTPS_COOKIE=true` (when using HTTPS on your custom domain)
-3. On first request, the app **automatically creates all 12 MySQL tables** in your phpMyAdmin database and seeds the **Super Admin** (`superadmin@taskflow.com` / `super123`) and default organization (`CrawlBytes` / `admin@safecity.com` / `admin123`).
+3. On first request, the app **automatically creates all required MySQL tables** in your phpMyAdmin database and seeds the **Super Admin** (`superadmin@taskflow.com` / `super123`) and default organization (`CrawlBytes` / `admin@safecity.com` / `admin123`).
 
 ### Option B: Turso Cloud
 If `MYSQL_HOST` is not set, the app automatically connects to Turso using:

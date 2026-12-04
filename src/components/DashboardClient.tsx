@@ -13,6 +13,7 @@ import {
   Clock,
   Edit3,
   Eye,
+  FileImage,
   FolderKanban,
   FolderOpen,
   LayoutDashboard,
@@ -51,6 +52,7 @@ import AttendanceView from "./AttendanceView";
 import ProjectFilesView from "./ProjectFilesView";
 import ContentPlanView from "./ContentPlanView";
 import ProductivityView from "./ProductivityView";
+import ClientReportsView from "./ClientReportsView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -65,6 +67,7 @@ type ActiveTab =
   | "deadlines"
   | "attendance"
   | "productivity"
+  | "client_reports"
   | "project_files"
   | "files"
   | "projects"
@@ -767,6 +770,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "productivity",
       label: "Productivity",
       icon: <BarChart3 className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "client_reports",
+      label: "Client Reports",
+      icon: <FileImage className="w-4 h-4" />,
       adminOnly: true,
     },
     {
@@ -1793,6 +1802,9 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           {/* ==================== PRODUCTIVITY TAB ==================== */}
           {activeTab === "productivity" && isAdmin && (
             <ProductivityView users={users} tasks={tasks} projects={projects} />
+          )}
+          {activeTab === "client_reports" && isAdmin && (
+            <ClientReportsView projects={projects} />
           )}
 
           {/* ==================== PROJECT FILES TAB ==================== */}

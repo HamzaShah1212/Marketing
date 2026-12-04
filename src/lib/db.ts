@@ -151,6 +151,28 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+    `CREATE TABLE IF NOT EXISTS client_reports (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      organization_id INT NOT NULL,
+      project_id INT NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      period_label VARCHAR(100) NOT NULL,
+      metrics TEXT NOT NULL,
+      summary TEXT,
+      work_items TEXT NOT NULL,
+      next_plan TEXT,
+      image_paths TEXT NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'Draft',
+      share_token VARCHAR(64) NOT NULL UNIQUE,
+      created_by INT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      published_at DATETIME NULL,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
     `CREATE TABLE IF NOT EXISTS tasks (
       id INT AUTO_INCREMENT PRIMARY KEY,
       organization_id INT NULL,
@@ -395,6 +417,28 @@ async function initTursoSchemaAndSeed(
       created_by INTEGER,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS client_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      organization_id INTEGER NOT NULL,
+      project_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      period_label TEXT NOT NULL,
+      metrics TEXT NOT NULL DEFAULT '[]',
+      summary TEXT,
+      work_items TEXT NOT NULL DEFAULT '[]',
+      next_plan TEXT,
+      image_paths TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft', 'Published')),
+      share_token TEXT NOT NULL UNIQUE,
+      created_by INTEGER,
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now')),
+      published_at TEXT,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
     );
 

@@ -1792,7 +1792,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
           {/* ==================== PRODUCTIVITY TAB ==================== */}
           {activeTab === "productivity" && isAdmin && (
-            <ProductivityView users={users} tasks={tasks} />
+            <ProductivityView users={users} tasks={tasks} projects={projects} />
           )}
 
           {/* ==================== PROJECT FILES TAB ==================== */}

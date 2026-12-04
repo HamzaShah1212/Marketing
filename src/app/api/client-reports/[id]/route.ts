@@ -48,6 +48,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const reportType =
       body.report_type === undefined ? "Monthly" : body.report_type;
+    const reportTemplate =
+      body.report_template === undefined ? "modern" : body.report_template;
     const periodLabel =
       typeof body.period_label === "string" ? body.period_label.trim() : "";
     const metrics = body.metrics;
@@ -60,6 +62,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       !title ||
       !periodLabel ||
       (reportType !== "Weekly" && reportType !== "Monthly") ||
+      (reportTemplate !== "modern" && reportTemplate !== "executive") ||
       !Array.isArray(metrics) ||
       !Array.isArray(workItems) ||
       !Array.isArray(links) ||
@@ -120,7 +123,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     await authorized.db.execute({
       sql: `UPDATE client_reports
-            SET title = ?, report_type = ?, period_label = ?, metrics = ?, summary = ?,
+            SET title = ?, report_type = ?, report_template = ?, period_label = ?, metrics = ?, summary = ?,
                 work_items = ?, next_plan = ?, links = ?, status = ?,
                 published_at = CASE WHEN ? = 'Published' THEN datetime('now') ELSE NULL END,
                 updated_at = datetime('now')
@@ -128,6 +131,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       args: [
         title.slice(0, 255),
         reportType,
+        reportTemplate,
         periodLabel.slice(0, 100),
         JSON.stringify(cleanMetrics),
         summary.slice(0, 10000),

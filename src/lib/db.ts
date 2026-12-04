@@ -157,6 +157,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       project_id INT NOT NULL,
       title VARCHAR(255) NOT NULL,
       report_type VARCHAR(20) NOT NULL DEFAULT 'Monthly',
+      report_template VARCHAR(30) NOT NULL DEFAULT 'modern',
       period_label VARCHAR(100) NOT NULL,
       metrics TEXT NOT NULL,
       summary TEXT,
@@ -349,6 +350,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
 
   for (const [column, definition] of [
     ["report_type", "VARCHAR(20) NOT NULL DEFAULT 'Monthly'"],
+    ["report_template", "VARCHAR(30) NOT NULL DEFAULT 'modern'"],
     ["links", "TEXT NULL"],
   ]) {
     try {
@@ -439,6 +441,7 @@ async function initTursoSchemaAndSeed(
       project_id INTEGER NOT NULL,
       title TEXT NOT NULL,
       report_type TEXT NOT NULL DEFAULT 'Monthly' CHECK(report_type IN ('Weekly', 'Monthly')),
+      report_template TEXT NOT NULL DEFAULT 'modern',
       period_label TEXT NOT NULL,
       metrics TEXT NOT NULL DEFAULT '[]',
       summary TEXT,
@@ -661,6 +664,11 @@ async function initTursoSchemaAndSeed(
   if (!reportCols.rows.some((r) => r.name === "report_type")) {
     await db.execute(
       "ALTER TABLE client_reports ADD COLUMN report_type TEXT NOT NULL DEFAULT 'Monthly'"
+    );
+  }
+  if (!reportCols.rows.some((r) => r.name === "report_template")) {
+    await db.execute(
+      "ALTER TABLE client_reports ADD COLUMN report_template TEXT NOT NULL DEFAULT 'modern'"
     );
   }
   if (!reportCols.rows.some((r) => r.name === "links")) {

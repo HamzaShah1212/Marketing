@@ -10,7 +10,7 @@ export async function GET(_request: Request, context: RouteContext) {
   }
   const db = await ensureDbInitialized();
   const result = await db.execute({
-    sql: `SELECT r.title, r.report_type, r.period_label, r.metrics, r.summary,
+    sql: `SELECT r.title, r.report_type, r.report_template, r.period_label, r.metrics, r.summary,
                  r.work_items, r.next_plan, r.links, r.image_paths, r.published_at,
                  p.name AS project_name
           FROM client_reports r
@@ -28,6 +28,7 @@ export async function GET(_request: Request, context: RouteContext) {
       report: {
         title: String(report.title),
         report_type: String(report.report_type || "Monthly"),
+        report_template: String(report.report_template || "modern"),
         period_label: String(report.period_label),
         project_name: String(report.project_name),
         metrics: JSON.parse(String(report.metrics || "[]")),

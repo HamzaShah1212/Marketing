@@ -35,6 +35,7 @@ export async function GET() {
       project_name: String(row.project_name),
       title: String(row.title),
       report_type: String(row.report_type || "Monthly"),
+      report_template: String(row.report_template || "modern"),
       period_label: String(row.period_label),
       metrics: JSON.parse(String(row.metrics || "[]")),
       summary: row.summary ? String(row.summary) : "",
@@ -65,12 +66,15 @@ export async function POST(request: NextRequest) {
     const periodLabel = String(body.period_label || "").trim();
     const reportType =
       body.report_type === undefined ? "Monthly" : body.report_type;
+    const reportTemplate =
+      body.report_template === undefined ? "modern" : body.report_template;
     if (
       !Number.isInteger(projectId) ||
       projectId < 1 ||
       !title ||
       !periodLabel ||
-      (reportType !== "Weekly" && reportType !== "Monthly")
+      (reportType !== "Weekly" && reportType !== "Monthly") ||
+      (reportTemplate !== "modern" && reportTemplate !== "executive")
     ) {
       return NextResponse.json(
         { error: "Project, report title, and reporting period are required." },
@@ -95,10 +99,19 @@ export async function POST(request: NextRequest) {
     const token = randomBytes(32).toString("hex");
     const result = await db.execute({
       sql: `INSERT INTO client_reports
-              (organization_id, project_id, title, report_type, period_label, metrics,
+              (organization_id, project_id, title, report_type, report_template, period_label, metrics,
                summary, work_items, next_plan, links, image_paths, status, share_token, created_by)
-            VALUES (?, ?, ?, ?, ?, '[]', '', '[]', '', '[]', '[]', 'Draft', ?, ?)`,
-      args: [organizationId, projectId, title, reportType, periodLabel, token, session.id],
+            VALUES (?, ?, ?, ?, ?, ?, '[]', '', '[]', '', '[]', '[]', 'Draft', ?, ?)`,
+      args: [
+        organizationId,
+        projectId,
+        title,
+        reportType,
+        reportTemplate,
+        periodLabel,
+        token,
+        session.id,
+      ],
     });
 
     return NextResponse.json(

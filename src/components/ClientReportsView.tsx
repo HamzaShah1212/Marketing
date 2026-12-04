@@ -20,6 +20,7 @@ type Report = {
   project_name: string;
   title: string;
   report_type: "Weekly" | "Monthly";
+  report_template: "modern" | "executive";
   period_label: string;
   metrics: Metric[];
   summary: string;
@@ -46,6 +47,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
   const [projectId, setProjectId] = useState(projects[0]?.id || 0);
   const [title, setTitle] = useState("");
   const [reportType, setReportType] = useState<"Weekly" | "Monthly">("Monthly");
+  const [reportTemplate, setReportTemplate] = useState<"modern" | "executive">("modern");
   const [period, setPeriod] = useState("");
   const [metrics, setMetrics] = useState<Metric[]>([emptyMetric()]);
   const [summary, setSummary] = useState("");
@@ -112,6 +114,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
     setProjectId(projects[0]?.id || 0);
     setTitle("");
     setReportType("Monthly");
+    setReportTemplate("modern");
     setPeriod("");
     setMetrics([emptyMetric()]);
     setSummary("");
@@ -128,6 +131,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
     setProjectId(report.project_id);
     setTitle(report.title);
     setReportType(report.report_type || "Monthly");
+    setReportTemplate(report.report_template || "modern");
     setPeriod(report.period_label);
     setMetrics(report.metrics.length ? report.metrics : [emptyMetric()]);
     setSummary(report.summary);
@@ -164,6 +168,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
               project_id: projectId,
               title: title.trim(),
               report_type: reportType,
+              report_template: reportTemplate,
               period_label: period.trim(),
             }),
           })
@@ -175,6 +180,7 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
       const reportBody = {
         title,
         report_type: reportType,
+        report_template: reportTemplate,
         period_label: period,
         metrics: metrics.filter((metric) => metric.label.trim() || metric.value.trim()),
         summary,
@@ -335,6 +341,41 @@ export default function ClientReportsView({ projects }: ClientReportsViewProps) 
                   <option value="Monthly">Monthly report</option>
                 </select>
               </label>
+              <fieldset className="text-sm font-semibold text-slate-700 sm:col-span-2">
+                <legend>Report template</legend>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    aria-pressed={reportTemplate === "modern"}
+                    onClick={() => setReportTemplate("modern")}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      reportTemplate === "modern"
+                        ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="block font-bold text-slate-900">Modern dashboard</span>
+                    <span className="mt-1 block text-xs font-normal text-slate-500">
+                      Spacious cards and a contemporary web layout.
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={reportTemplate === "executive"}
+                    onClick={() => setReportTemplate("executive")}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      reportTemplate === "executive"
+                        ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="block font-bold text-slate-900">Executive document</span>
+                    <span className="mt-1 block text-xs font-normal text-slate-500">
+                      Formal navy header, report details, numbered sections, and tables.
+                    </span>
+                  </button>
+                </div>
+              </fieldset>
               <label className="text-sm font-semibold text-slate-700">
                 Reporting period
                 <input className={`${inputClass} mt-1.5`} value={period} onChange={(event) => setPeriod(event.target.value)} placeholder={reportType === "Weekly" ? "e.g. Dec 1–7, 2026" : "e.g. December 2026"} />

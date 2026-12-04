@@ -126,6 +126,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     youtube_url: "",
     tiktok_url: "",
   });
+  const [projectSearch, setProjectSearch] = useState("");
   const [editingProject, setEditingProject] = useState<ProjectDTO | null>(null);
 
   // New organization form (SuperAdmin)
@@ -690,6 +691,22 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     () => tasks.filter((t) => t.file_count > 0 || t.link_count > 0),
     [tasks]
   );
+
+  const filteredProjects = useMemo(() => {
+    const query = projectSearch.trim().toLowerCase();
+    if (!query) return projects;
+
+    return projects.filter((project) =>
+      [
+        project.name,
+        project.description,
+        project.instagram_url,
+        project.facebook_url,
+        project.youtube_url,
+        project.tiktok_url,
+      ].some((value) => value?.toLowerCase().includes(query))
+    );
+  }, [projectSearch, projects]);
 
   const initials = initialUser.name
     .split(" ")
@@ -1896,6 +1913,19 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               </div>
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="border-b border-slate-200 p-4">
+                  <div className="relative max-w-md">
+                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      value={projectSearch}
+                      onChange={(e) => setProjectSearch(e.target.value)}
+                      placeholder="Search projects..."
+                      aria-label="Search projects"
+                      className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs"
+                    />
+                  </div>
+                </div>
                 <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
@@ -1909,7 +1939,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {projects.map((p) => {
+                    {filteredProjects.map((p) => {
                       const socialLinks = (
                         [
                           ["Instagram", p.instagram_url],
@@ -1973,6 +2003,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       </tr>
                       );
                     })}
+                    {filteredProjects.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-8 text-center text-slate-500"
+                        >
+                          No projects match your search.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
                 </div>

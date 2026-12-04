@@ -102,11 +102,25 @@ export default function ProductivityView({
           );
         }).length;
         const activeTasks = allAssigned.filter((task) => !isComplete(task));
+        const statusCounts = {
+          pending: periodAssigned.filter((task) => task.status === "Pending")
+            .length,
+          inProgress: periodAssigned.filter(
+            (task) => task.status === "In Progress"
+          ).length,
+          paused: periodAssigned.filter((task) => task.status === "Paused")
+            .length,
+          completed: periodAssigned.filter((task) => task.status === "Completed")
+            .length,
+          approved: periodAssigned.filter((task) => task.status === "Approved")
+            .length,
+        };
 
         return {
           user,
           assigned: periodAssigned.length,
           completed: periodCompleted.length,
+          statusCounts,
           trackedCompletions: trackedCompletions.length,
           onTime,
           onTimeRate: trackedCompletions.length
@@ -643,6 +657,40 @@ export default function ProductivityView({
                       </div>
                     </div>
                   </div>
+                  <div className="mt-3 grid grid-cols-5 gap-1.5">
+                    {(
+                      [
+                        ["Pending", item.statusCounts.pending, "text-amber-700"],
+                        [
+                          "In Progress",
+                          item.statusCounts.inProgress,
+                          "text-blue-700",
+                        ],
+                        ["Paused", item.statusCounts.paused, "text-slate-600"],
+                        [
+                          "Completed",
+                          item.statusCounts.completed,
+                          "text-purple-700",
+                        ],
+                        [
+                          "Approved",
+                          item.statusCounts.approved,
+                          "text-emerald-700",
+                        ],
+                      ] as const
+                    ).map(([label, count, color]) => (
+                      <div
+                        key={label}
+                        className="rounded-md border border-slate-100 bg-white px-1.5 py-2 text-center"
+                        title={`${count} ${label} tasks in selected period`}
+                      >
+                        <p className={`text-xs font-bold ${color}`}>{count}</p>
+                        <p className="mt-0.5 truncate text-[9px] text-slate-500">
+                          {label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                   <div className="mt-3 flex items-center justify-between">
                     <span
                       className={`rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold ${tone.color}`}
@@ -671,6 +719,11 @@ export default function ProductivityView({
                   <th className="px-4 py-3">Employee</th>
                   <th className="px-4 py-3">Department</th>
                   <th className="px-4 py-3">Completed / Assigned</th>
+                  <th className="px-4 py-3">Pending</th>
+                  <th className="px-4 py-3">In Progress</th>
+                  <th className="px-4 py-3">Paused</th>
+                  <th className="px-4 py-3">Completed</th>
+                  <th className="px-4 py-3">Approved</th>
                   <th className="px-4 py-3">On-Time</th>
                   <th className="px-4 py-3">Active</th>
                   <th className="px-4 py-3">Overdue</th>
@@ -687,6 +740,21 @@ export default function ProductivityView({
                     </td>
                     <td className="px-4 py-3">
                       {item.completed} / {item.assigned}
+                    </td>
+                    <td className="px-4 py-3 text-amber-700">
+                      {item.statusCounts.pending}
+                    </td>
+                    <td className="px-4 py-3 text-blue-700">
+                      {item.statusCounts.inProgress}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {item.statusCounts.paused}
+                    </td>
+                    <td className="px-4 py-3 text-purple-700">
+                      {item.statusCounts.completed}
+                    </td>
+                    <td className="px-4 py-3 text-emerald-700">
+                      {item.statusCounts.approved}
                     </td>
                     <td className="px-4 py-3">
                       {item.rate === null ? "—" : `${item.rate}%`}

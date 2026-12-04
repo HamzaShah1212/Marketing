@@ -115,11 +115,29 @@ export default function ProductivityView({
           approved: periodAssigned.filter((task) => task.status === "Approved")
             .length,
         };
+        const projectTaskCounts = new Map<number | null, number>();
+        for (const task of periodAssigned) {
+          const taskProjectId = task.project_id;
+          projectTaskCounts.set(
+            taskProjectId,
+            (projectTaskCounts.get(taskProjectId) ?? 0) + 1
+          );
+        }
+        const projectWork = [...projectTaskCounts.entries()]
+          .map(([taskProjectId, count]) => ({
+            id: taskProjectId,
+            name:
+              projects.find((project) => project.id === taskProjectId)?.name ??
+              "General / No Project",
+            count,
+          }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
         return {
           user,
           assigned: periodAssigned.length,
           completed: periodCompleted.length,
+          projectWork,
           statusCounts,
           trackedCompletions: trackedCompletions.length,
           onTime,
@@ -691,6 +709,42 @@ export default function ProductivityView({
                       </div>
                     ))}
                   </div>
+                  <div className="mt-3 border-t border-slate-100 pt-3">
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                      Project workload
+                    </p>
+                    {item.projectWork.length ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.projectWork.slice(0, 4).map((project) => (
+                          <span
+                            key={project.id ?? "general"}
+                            className="max-w-full truncate rounded-full bg-blue-50 px-2.5 py-1 text-[10px] text-blue-800"
+                            title={`${project.name}: ${project.count} task${project.count === 1 ? "" : "s"}`}
+                          >
+                            {project.name} · {project.count}
+                          </span>
+                        ))}
+                        {item.projectWork.length > 4 && (
+                          <span
+                            className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] text-slate-600"
+                            title={item.projectWork
+                              .slice(4)
+                              .map(
+                                (project) =>
+                                  `${project.name}: ${project.count} task${project.count === 1 ? "" : "s"}`
+                              )
+                              .join(", ")}
+                          >
+                            +{item.projectWork.length - 4} more
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[10px] text-slate-400">
+                        No tasks assigned in this period.
+                      </p>
+                    )}
+                  </div>
                   <div className="mt-3 flex items-center justify-between">
                     <span
                       className={`rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-semibold ${tone.color}`}
@@ -718,6 +772,7 @@ export default function ProductivityView({
                 <tr className="bg-[#0263b7] font-bold uppercase tracking-wider text-white">
                   <th className="px-4 py-3">Employee</th>
                   <th className="px-4 py-3">Department</th>
+                  <th className="px-4 py-3">Projects · Tasks</th>
                   <th className="px-4 py-3">Completed / Assigned</th>
                   <th className="px-4 py-3">Pending</th>
                   <th className="px-4 py-3">In Progress</th>
@@ -737,6 +792,15 @@ export default function ProductivityView({
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       {item.user.department || "—"}
+                    </td>
+                    <td className="max-w-sm px-4 py-3 text-slate-700">
+                      {item.projectWork.length
+                        ? item.projectWork
+                            .map(
+                              (project) => `${project.name} (${project.count})`
+                            )
+                            .join(", ")
+                        : "—"}
                     </td>
                     <td className="px-4 py-3">
                       {item.completed} / {item.assigned}
@@ -766,7 +830,7 @@ export default function ProductivityView({
                 {visibleEmployees.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={12}
                       className="px-4 py-8 text-center text-slate-500"
                     >
                       No employees match your search.

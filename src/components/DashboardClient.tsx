@@ -790,6 +790,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       admins: Map<number, PersonAssignment>;
       users: Map<number, PersonAssignment>;
       unassignedOpenTaskCount: number;
+      totalTaskCount: number;
+      statusCounts: Map<TaskStatus, number>;
     };
 
     const summaries = new Map<number, ProjectAssignment>();
@@ -823,9 +825,17 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           admins: new Map(),
           users: new Map(),
           unassignedOpenTaskCount: 0,
+          totalTaskCount: 0,
+          statusCounts: new Map(),
         };
         summaries.set(task.project_id, summary);
       }
+
+      summary.totalTaskCount += 1;
+      summary.statusCounts.set(
+        task.status,
+        (summary.statusCounts.get(task.status) || 0) + 1
+      );
 
       const isOpen = task.status !== "Completed" && task.status !== "Approved";
       const assignerId = task.assigned_by ?? task.created_by;
@@ -2326,6 +2336,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <thead>
                     <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
                       <th className="px-4 py-3">Name</th>
+                      <th className="px-4 py-3">Task Status</th>
                       <th className="px-4 py-3">Admins Who Assigned Tasks</th>
                       <th className="px-4 py-3">Users Working on This Project</th>
                       <th className="px-4 py-3">Description</th>
@@ -2349,11 +2360,33 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       );
                       const assignmentSummary =
                         projectAssignmentSummary.get(p.id);
+                      const projectStatuses: TaskStatus[] = [
+                        "Approved",
+                        "In Progress",
+                        "Pending",
+                        "Paused",
+                        "Completed",
+                        "Rejected",
+                      ];
 
                       return (
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3 font-semibold text-slate-900">
                           {p.name}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          <div className="min-w-40">
+                            <p className="mb-1 font-semibold text-slate-900">
+                              {assignmentSummary?.totalTaskCount || 0} total
+                            </p>
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                              {projectStatuses.map((status) => (
+                                <span key={status} className="whitespace-nowrap">
+                                  {status}: {assignmentSummary?.statusCounts.get(status) || 0}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {assignmentSummary?.admins.size ? (
@@ -2497,7 +2530,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     {filteredProjects.length === 0 && (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={9}
                           className="px-4 py-8 text-center text-slate-500"
                         >
                           No projects match your search.

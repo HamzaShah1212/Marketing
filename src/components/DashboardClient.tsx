@@ -784,6 +784,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       name: string;
       taskCount: number;
       openTaskCount: number;
+      statusCounts: Map<TaskStatus, number>;
       tasks: TaskDTO[];
     };
     type ProjectAssignment = {
@@ -806,12 +807,17 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       if (current) {
         current.taskCount += 1;
         if (isOpen) current.openTaskCount += 1;
+        current.statusCounts.set(
+          task.status,
+          (current.statusCounts.get(task.status) || 0) + 1
+        );
         current.tasks.push(task);
       } else {
         people.set(userId, {
           name,
           taskCount: 1,
           openTaskCount: isOpen ? 1 : 0,
+          statusCounts: new Map([[task.status, 1]]),
           tasks: [task],
         });
       }
@@ -2405,6 +2411,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                       </span>
                                     </summary>
                                     <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-3">
+                                      <p className="text-[11px] text-slate-500">
+                                        Approved: {admin.statusCounts.get("Approved") || 0}
+                                        {" · "}Pending: {admin.statusCounts.get("Pending") || 0}
+                                        {" · "}In Progress: {admin.statusCounts.get("In Progress") || 0}
+                                        {" · "}Paused: {admin.statusCounts.get("Paused") || 0}
+                                        {" · "}Completed: {admin.statusCounts.get("Completed") || 0}
+                                        {" · "}Rejected: {admin.statusCounts.get("Rejected") || 0}
+                                      </p>
                                       {admin.tasks.map((task) => (
                                         <div key={task.id}>
                                           <button
@@ -2446,6 +2460,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                     </span>
                                   </summary>
                                   <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-3">
+                                    <p className="text-[11px] text-slate-500">
+                                      Approved: {user.statusCounts.get("Approved") || 0}
+                                      {" · "}Pending: {user.statusCounts.get("Pending") || 0}
+                                      {" · "}In Progress: {user.statusCounts.get("In Progress") || 0}
+                                      {" · "}Paused: {user.statusCounts.get("Paused") || 0}
+                                      {" · "}Completed: {user.statusCounts.get("Completed") || 0}
+                                      {" · "}Rejected: {user.statusCounts.get("Rejected") || 0}
+                                    </p>
                                     {user.tasks.map((task) => (
                                       <div key={task.id}>
                                         <button

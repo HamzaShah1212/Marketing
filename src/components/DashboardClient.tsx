@@ -1927,7 +1927,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     Project activity
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    In-progress tasks and their assigned team members
+                    Project admin and in-progress task assignments
                   </p>
                 </div>
                 {activeProjectWork.length === 0 ? (
@@ -1936,45 +1936,65 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {activeProjectWork.map((project) => (
-                      <article key={project.id} className="px-5 py-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-slate-900">
-                            {project.name}
-                          </h3>
-                          <span className="text-xs text-slate-400">
-                            {project.tasks.length} in-progress task
-                            {project.tasks.length === 1 ? "" : "s"}
-                          </span>
-                        </div>
-                        <ul className="mt-3 space-y-2">
-                          {project.tasks.map((task) => {
-                            const assignee = users.find(
-                              (user) => user.id === task.assigned_to
-                            );
+                    {activeProjectWork.map((project) => {
+                      const projectCreatorId =
+                        project.id === "unassigned"
+                          ? null
+                          : projects.find((item) => item.id === project.id)
+                              ?.created_by;
+                      const projectAdmin = users.find(
+                        (user) =>
+                          user.id === projectCreatorId &&
+                          (user.role === "Admin" ||
+                            user.role === "SuperAdmin")
+                      );
 
-                            return (
-                              <li
-                                key={task.id}
-                                className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => setDetailTaskId(task.id)}
-                                  className="text-left text-[#0263b7] hover:underline"
+                      return (
+                        <article key={project.id} className="px-5 py-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-semibold text-slate-900">
+                              {project.name}
+                            </h3>
+                            <span className="text-xs text-slate-400">
+                              {project.tasks.length} in-progress task
+                              {project.tasks.length === 1 ? "" : "s"}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Project admin (creator):{" "}
+                            <span className="font-medium text-slate-700">
+                              {projectAdmin?.name || "Not recorded"}
+                            </span>
+                          </p>
+                          <ul className="mt-3 space-y-2">
+                            {project.tasks.map((task) => {
+                              const assignee = users.find(
+                                (user) => user.id === task.assigned_to
+                              );
+
+                              return (
+                                <li
+                                  key={task.id}
+                                  className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                                 >
-                                  {task.title}
-                                </button>
-                                <span className="shrink-0 text-xs text-slate-500">
-                                  {task.assignee_name || "Unassigned"}
-                                  {assignee ? ` · ${assignee.role}` : ""}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </article>
-                    ))}
+                                  <button
+                                    type="button"
+                                    onClick={() => setDetailTaskId(task.id)}
+                                    className="text-left text-[#0263b7] hover:underline"
+                                  >
+                                    {task.title}
+                                  </button>
+                                  <span className="shrink-0 text-xs text-slate-500">
+                                    {task.assignee_name || "Unassigned"}
+                                    {assignee ? ` · ${assignee.role}` : ""}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </div>

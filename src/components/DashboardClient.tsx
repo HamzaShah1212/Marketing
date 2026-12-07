@@ -2227,6 +2227,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <thead>
                     <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
                       <th className="px-4 py-3">Name</th>
+                      <th className="px-4 py-3">Project Admin</th>
+                      <th className="px-4 py-3">Working Now</th>
                       <th className="px-4 py-3">Description</th>
                       <th className="px-4 py-3">Social Media</th>
                       <th className="px-4 py-3">Start Date</th>
@@ -2246,11 +2248,81 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       ).flatMap(([label, url]) =>
                         url ? [{ label, url }] : []
                       );
+                      const projectActivity = activeProjectWork.find(
+                        (activity) => activity.id === p.id
+                      );
+                      const workingMembers = new Map<
+                        number,
+                        { name: string; role: string; taskCount: number }
+                      >();
+                      projectActivity?.tasks.forEach((task) => {
+                        if (!task.assigned_to) return;
+                        const assignee = users.find(
+                          (user) => user.id === task.assigned_to
+                        );
+                        const member = workingMembers.get(task.assigned_to);
+                        if (member) {
+                          member.taskCount += 1;
+                        } else {
+                          workingMembers.set(task.assigned_to, {
+                            name: assignee?.name || task.assignee_name || "Team member",
+                            role: assignee?.role || "Team member",
+                            taskCount: 1,
+                          });
+                        }
+                      });
+                      const projectAdmin = users.find(
+                        (user) =>
+                          user.id === p.created_by &&
+                          (user.role === "Admin" ||
+                            user.role === "SuperAdmin")
+                      );
 
                       return (
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3 font-semibold text-slate-900">
                           {p.name}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          {projectAdmin ? (
+                            <span>
+                              {projectAdmin.name}
+                              <span className="ml-1 text-slate-400">
+                                · {projectAdmin.role}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Not recorded</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-600">
+                          <div className="min-w-40 space-y-1">
+                            {Array.from(workingMembers.entries()).map(
+                              ([userId, member]) => (
+                                <div key={userId} className="whitespace-nowrap">
+                                  <span className="font-medium text-slate-800">
+                                    {member.name}
+                                  </span>
+                                  <span className="ml-1 text-slate-400">
+                                    · {member.role} · {member.taskCount} task
+                                    {member.taskCount === 1 ? "" : "s"}
+                                  </span>
+                                </div>
+                              )
+                            )}
+                            {projectActivity?.tasks
+                              .filter((task) => !task.assigned_to)
+                              .map((task) => (
+                                <div key={task.id} className="text-slate-500">
+                                  Unassigned: {task.title}
+                                </div>
+                              ))}
+                            {!projectActivity && (
+                              <span className="text-slate-400">
+                                No active work
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {p.description || "—"}
@@ -2302,7 +2374,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     {filteredProjects.length === 0 && (
                       <tr>
                         <td
-                          colSpan={6}
+                          colSpan={8}
                           className="px-4 py-8 text-center text-slate-500"
                         >
                           No projects match your search.

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   BarChart3,
+  Bot,
   Building2,
   Activity,
   Calendar,
@@ -26,6 +27,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Send,
   Trash2,
   UserPlus,
   Users,
@@ -68,6 +70,7 @@ type ActiveTab =
   | "deadlines"
   | "attendance"
   | "productivity"
+  | "work_assistant"
   | "currently_working"
   | "client_reports"
   | "project_files"
@@ -75,6 +78,12 @@ type ActiveTab =
   | "projects"
   | "users"
   | "organizations";
+
+interface AssistantMessage {
+  id: string;
+  role: "assistant" | "user";
+  text: string;
+}
 
 export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const isSuperAdmin = initialUser.role === "SuperAdmin";
@@ -94,6 +103,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [assistantInput, setAssistantInput] = useState("");
+  const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
+    {
+      id: "welcome",
+      role: "assistant",
+      text: "Ask about an employee's remaining tasks, all employee workloads, or overall task status totals.",
+    },
+  ]);
 
   // Filters on Tasks tab
   const [search, setSearch] = useState("");
@@ -914,6 +931,101 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     return summaries;
   }, [tasks, users]);
 
+  function answerWorkQuestion(question: string) {
+    const normalized = question.toLowerCase();
+    const statusLabels: TaskStatus[] = [
+      "Pending",
+      "In Progress",
+      "Paused",
+      "Completed",
+      "Approved",
+      "Rejected",
+    ];
+    const getStatusCounts = (items: TaskDTO[]) =>
+      statusLabels.map(
+        (status) =>
+          `${status}: ${items.filter((task) => task.status === status).length}`
+      );
+    const openTasks = (items: TaskDTO[]) =>
+      items.filter(
+        (task) => task.status !== "Completed" && task.status !== "Approved"
+      );
+    const matchedUser = [...users]
+      .filter((user) => normalized.includes(user.name.toLowerCase()))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+
+    if (matchedUser) {
+      const userTasks = tasks.filter((task) => task.assigned_to === matchedUser.id);
+      const remainingTasks = openTasks(userTasks);
+      const requestedStatus = statusLabels.find((status) =>
+        normalized.includes(status.toLowerCase())
+      );
+      const listedTasks = requestedStatus
+        ? userTasks.filter((task) => task.status === requestedStatus)
+        : remainingTasks;
+      const taskLines = listedTasks.slice(0, 8).map((task) => {
+        const projectName = task.project_name || "No project";
+        return `- ${task.title} (${projectName}, ${task.status})`;
+      });
+      const moreTasks = listedTasks.length - taskLines.length;
+
+      return [
+        `${matchedUser.name} has ${userTasks.length} assigned task(s), with ${remainingTasks.length} remaining.`,
+        getStatusCounts(userTasks).join(" · "),
+        taskLines.length ? taskLines.join("\n") : "No matching tasks.",
+        moreTasks > 0 ? `And ${moreTasks} more task(s).` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+
+    const asksForEveryEmployee =
+      /every employee|each employee|all employees|all team|team workload|saray|sab employees|sab users/.test(
+        normalized
+      );
+    if (asksForEveryEmployee) {
+      const employeeSummaries = users
+        .filter((user) => user.role === "Employee" && user.status === "Active")
+        .map((user) => {
+          const userTasks = tasks.filter((task) => task.assigned_to === user.id);
+          return `${user.name}: ${openTasks(userTasks).length} remaining of ${userTasks.length} total`;
+        });
+      return employeeSummaries.length
+        ? employeeSummaries.join("\n")
+        : "No active employees found.";
+    }
+
+    const askedStatus = statusLabels.find((status) =>
+      normalized.includes(status.toLowerCase())
+    );
+    const statusCounts = getStatusCounts(tasks);
+    const total = tasks.length;
+    const overallSummary = `Overall: ${total} task(s). ${statusCounts.join(" · ")}`;
+
+    if (askedStatus) {
+      const matchingTasks = tasks.filter((task) => task.status === askedStatus);
+      return `${overallSummary}\n${askedStatus}: ${matchingTasks.length} task(s).`;
+    }
+    return overallSummary;
+  }
+
+  function handleAssistantSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const question = assistantInput.trim();
+    if (!question) return;
+
+    setAssistantMessages((current) => [
+      ...current,
+      { id: `user-${Date.now()}`, role: "user", text: question },
+      {
+        id: `assistant-${Date.now()}`,
+        role: "assistant",
+        text: answerWorkQuestion(question),
+      },
+    ]);
+    setAssistantInput("");
+  }
+
   const initials = initialUser.name
     .split(" ")
     .map((w) => w[0])
@@ -970,6 +1082,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "productivity",
       label: "Productivity",
       icon: <BarChart3 className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "work_assistant",
+      label: "Work Assistant",
+      icon: <Bot className="w-4 h-4" />,
       adminOnly: true,
     },
     {
@@ -2008,6 +2126,81 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           {/* ==================== PRODUCTIVITY TAB ==================== */}
           {activeTab === "productivity" && isAdmin && (
             <ProductivityView users={users} tasks={tasks} projects={projects} />
+          )}
+          {activeTab === "work_assistant" && isAdmin && (
+            <section className="mx-auto w-full max-w-4xl space-y-4">
+              <header className="rounded-xl border border-slate-200 bg-white px-5 py-4">
+                <h1 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+                  <Bot className="h-5 w-5 text-[#0263b7]" /> Work Assistant
+                </h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Ask about employee workloads or organization-wide task statuses.
+                </p>
+              </header>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div
+                  aria-live="polite"
+                  className="flex max-h-[55vh] min-h-64 flex-col gap-3 overflow-y-auto p-4 sm:p-5"
+                >
+                  {assistantMessages.map((message) => (
+                    <div
+                      key={message.id}
+                      className={`max-w-[90%] whitespace-pre-line rounded-lg px-4 py-3 text-sm ${
+                        message.role === "user"
+                          ? "ml-auto bg-[#e8f2fc] text-slate-800"
+                          : "mr-auto border border-slate-200 bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      {message.text}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="border-t border-slate-200 px-4 py-3 sm:px-5">
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {[
+                      "Show overall task status",
+                      "Show all employee workloads",
+                      ...(users.some((user) => user.role === "Employee")
+                        ? [`How many tasks remain for ${users.find((user) => user.role === "Employee")?.name}?`]
+                        : []),
+                    ].map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => setAssistantInput(prompt)}
+                        className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={handleAssistantSubmit}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={assistantInput}
+                      onChange={(event) => setAssistantInput(event.target.value)}
+                      placeholder="Ask about an employee or task status..."
+                      aria-label="Ask the work assistant"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-[#0263b7] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!assistantInput.trim()}
+                      aria-label="Send question"
+                      title="Send question"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0263b7] text-white hover:bg-[#025197] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </section>
           )}
           {activeTab === "currently_working" && isAdmin && (
             <section className="space-y-4">

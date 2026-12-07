@@ -135,6 +135,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     tiktok_url: "",
   });
   const [projectSearch, setProjectSearch] = useState("");
+  const [projectUserFilter, setProjectUserFilter] = useState("All");
+  const [projectIdFilter, setProjectIdFilter] = useState("All");
   const [editingProject, setEditingProject] = useState<ProjectDTO | null>(null);
 
   // New organization form (SuperAdmin)
@@ -708,19 +710,37 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
   const filteredProjects = useMemo(() => {
     const query = projectSearch.trim().toLowerCase();
-    if (!query) return projects;
+    const selectedUserId =
+      projectUserFilter === "All" ? null : Number(projectUserFilter);
+    const selectedProjectId =
+      projectIdFilter === "All" ? null : Number(projectIdFilter);
 
-    return projects.filter((project) =>
-      [
-        project.name,
-        project.description,
-        project.instagram_url,
-        project.facebook_url,
-        project.youtube_url,
-        project.tiktok_url,
-      ].some((value) => value?.toLowerCase().includes(query))
-    );
-  }, [projectSearch, projects]);
+    return projects.filter((project) => {
+      if (selectedProjectId !== null && project.id !== selectedProjectId) {
+        return false;
+      }
+
+      const matchesSearch =
+        !query ||
+        [
+          project.name,
+          project.description,
+          project.instagram_url,
+          project.facebook_url,
+          project.youtube_url,
+          project.tiktok_url,
+        ].some((value) => value?.toLowerCase().includes(query));
+      if (!matchesSearch) return false;
+
+      if (selectedUserId === null) return true;
+      return tasks.some(
+        (task) =>
+          task.project_id === project.id &&
+          (task.assigned_to === selectedUserId ||
+            (task.assigned_by ?? task.created_by) === selectedUserId)
+      );
+    });
+  }, [projectIdFilter, projectSearch, projectUserFilter, projects, tasks]);
 
   const activeTeamMembers = useMemo(
     () =>
@@ -2325,16 +2345,46 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <div className="border-b border-slate-200 p-4">
-                  <div className="relative max-w-md">
-                    <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="search"
-                      value={projectSearch}
-                      onChange={(e) => setProjectSearch(e.target.value)}
-                      placeholder="Search projects..."
-                      aria-label="Search projects"
-                      className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs"
-                    />
+                  <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+                    <div className="relative w-full max-w-md">
+                      <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={projectSearch}
+                        onChange={(e) => setProjectSearch(e.target.value)}
+                        placeholder="Search projects..."
+                        aria-label="Search projects"
+                        className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-xs"
+                      />
+                    </div>
+                    <div className="grid w-full gap-2 sm:grid-cols-2 xl:ml-auto xl:w-auto">
+                      <select
+                        value={projectUserFilter}
+                        onChange={(e) => setProjectUserFilter(e.target.value)}
+                        aria-label="Filter projects by user"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs xl:min-w-48"
+                      >
+                        <option value="All">All users</option>
+                        {users.map((user) => (
+                          <option key={user.id} value={user.id}>
+                            {user.name} ({user.role})
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={projectIdFilter}
+                        onChange={(e) => setProjectIdFilter(e.target.value)}
+                        aria-label="Filter by project"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs xl:min-w-48"
+                      >
+                        <option value="All">All projects</option>
+                        {projects.map((project) => (
+                          <option key={project.id} value={project.id}>
+                            {project.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -2366,6 +2416,22 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       );
                       const assignmentSummary =
                         projectAssignmentSummary.get(p.id);
+                      const selectedUserId =
+                        projectUserFilter === "All"
+                          ? null
+                          : Number(projectUserFilter);
+                      const projectAdmins = Array.from(
+                        assignmentSummary?.admins.entries() || []
+                      ).filter(
+                        ([userId]) =>
+                          selectedUserId === null || userId === selectedUserId
+                      );
+                      const projectUsers = Array.from(
+                        assignmentSummary?.users.entries() || []
+                      ).filter(
+                        ([userId]) =>
+                          selectedUserId === null || userId === selectedUserId
+                      );
                       const projectStatuses: TaskStatus[] = [
                         "Approved",
                         "In Progress",
@@ -2395,9 +2461,9 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-600">
-                          {assignmentSummary?.admins.size ? (
+                          {projectAdmins.length > 0 ? (
                             <div className="min-w-40 space-y-1">
-                              {Array.from(assignmentSummary.admins.entries()).map(
+                              {projectAdmins.map(
                                 ([userId, admin]) => (
                                   <details key={userId} className="group">
                                     <summary className="cursor-pointer whitespace-nowrap font-medium text-slate-800 marker:text-[#0263b7]">
@@ -2446,7 +2512,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           <div className="min-w-40 space-y-1">
-                            {Array.from(assignmentSummary?.users.entries() || []).map(
+                            {projectUsers.map(
                               ([userId, user]) => (
                                 <details key={userId} className="group">
                                   <summary className="cursor-pointer whitespace-nowrap font-medium text-slate-800 marker:text-[#0263b7]">
@@ -2494,7 +2560,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                   : "s"}
                               </div>
                             ) : null}
-                            {!assignmentSummary?.users.size &&
+                            {projectUsers.length === 0 &&
                               !assignmentSummary?.unassignedOpenTaskCount && (
                               <span className="text-slate-400">
                                 No assigned users

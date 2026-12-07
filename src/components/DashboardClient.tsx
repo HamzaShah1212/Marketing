@@ -960,7 +960,10 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       const data = await response.json();
       const answer = response.ok
         ? String(data.answer || "Gemini returned an empty response.")
-        : String(data.error || "The assistant could not answer right now.");
+        : [data.error, data.detail]
+            .filter(Boolean)
+            .map(String)
+            .join("\n");
 
       setAssistantMessages((current) =>
         current.map((message) =>

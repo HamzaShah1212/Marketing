@@ -33,6 +33,25 @@ function isRemaining(row: Record<string, unknown>) {
   return row.status !== "Completed" && row.status !== "Approved";
 }
 
+function safeErrorMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/AQ\.[0-9A-Za-z_-]+/g, "[redacted]")
+    .replace(/(api[_ -]?key|key)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .slice(0, 400);
+}
+
+function readErrorStatus(error: unknown) {
+  if (typeof error !== "object" || error === null || !("status" in error)) {
+    return null;
+  }
+  const status = Number(error.status);
+  return Number.isInteger(status) && status >= 400 && status <= 599
+    ? status
+    : null;
+}
+
 export async function POST(request: Request) {
   const session = await getSessionUser();
   if (!session) {
@@ -49,6 +68,7 @@ export async function POST(request: Request) {
   }
 
   let body: unknown;
+  let stage: "database" | "gemini" = "database";
   try {
     body = await request.json();
   } catch {
@@ -190,6 +210,7 @@ export async function POST(request: Request) {
       projects,
     };
 
+    stage = "gemini";
     const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
       model: process.env.GEMINI_MODEL || "gemini-3.8-flash",
@@ -215,10 +236,30 @@ export async function POST(request: Request) {
       { answer },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch {
+  } catch (error) {
+    const detail = safeErrorMessage(error);
+    const upstreamStatus = readErrorStatus(error);
+    const errorMessage =
+      stage === "database"
+        ? "Could not read the task data from the database."
+        : upstreamStatus === 401 || upstreamStatus === 403
+          ? "Gemini rejected the API key or project permissions."
+          : upstreamStatus === 404
+            ? "The configured Gemini model was not found. Check GEMINI_MODEL."
+            : upstreamStatus === 429
+              ? "Gemini quota or rate limit was reached."
+              : /timeout|timed out/i.test(detail)
+                ? "Gemini request timed out. Try again."
+                : "Gemini could not answer. Check the diagnostic detail.";
+
+    console.error("Work Assistant request failed", {
+      stage,
+      status: upstreamStatus,
+      detail,
+    });
     return NextResponse.json(
-      { error: "Gemini could not answer right now. Check the API configuration and try again." },
-      { status: 502 }
+      { error: errorMessage, detail },
+      { status: stage === "database" ? 500 : 502 }
     );
   }
 }

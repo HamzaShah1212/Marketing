@@ -829,32 +829,49 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
       const isOpen = task.status !== "Completed" && task.status !== "Approved";
       const assignerId = task.assigned_by ?? task.created_by;
-      const assigner = users.find((user) => user.id === assignerId);
+      const hasAssignedBy = task.assigned_by !== null && task.assigned_by !== undefined;
+      const assignerRole = hasAssignedBy
+        ? task.assigned_by_role
+        : task.creator_role;
+      const assignerName = hasAssignedBy
+        ? task.assigned_by_name
+        : task.creator_name;
       const assignee = users.find((user) => user.id === task.assigned_to);
-      const adminIds = new Set<number>();
+      const assigneeRole = task.assignee_role ?? assignee?.role;
+      const assigneeName = task.assignee_name ?? assignee?.name;
+      const adminAssignments = new Map<number, string>();
 
       if (
-        assigner &&
-        (assigner.role === "Admin" || assigner.role === "SuperAdmin")
+        assignerId &&
+        (assignerRole === "Admin" || assignerRole === "SuperAdmin")
       ) {
-        adminIds.add(assigner.id);
+        adminAssignments.set(
+          assignerId,
+          assignerName || users.find((user) => user.id === assignerId)?.name || "Admin"
+        );
       }
       if (
-        assignee &&
-        (assignee.role === "Admin" || assignee.role === "SuperAdmin")
+        task.assigned_to &&
+        (assigneeRole === "Admin" || assigneeRole === "SuperAdmin")
       ) {
-        adminIds.add(assignee.id);
-      } else if (assignee?.role === "Employee") {
-        addAssignment(summary.users, assignee.id, assignee.name, isOpen, task);
+        adminAssignments.set(
+          task.assigned_to,
+          assigneeName || "Admin"
+        );
+      } else if (task.assigned_to && assigneeRole === "Employee") {
+        addAssignment(
+          summary.users,
+          task.assigned_to,
+          assigneeName || "Team member",
+          isOpen,
+          task
+        );
       } else if (!task.assigned_to && isOpen) {
         summary.unassignedOpenTaskCount += 1;
       }
 
-      adminIds.forEach((adminId) => {
-        const admin = users.find((user) => user.id === adminId);
-        if (admin) {
-          addAssignment(summary.admins, admin.id, admin.name, isOpen, task);
-        }
+      adminAssignments.forEach((adminName, adminId) => {
+        addAssignment(summary.admins, adminId, adminName, isOpen, task);
       });
     });
 

@@ -88,8 +88,10 @@ export interface TaskDTO {
   project_id: number | null;
   project_name: string | null;
   assigned_to: number | null;
+  assignee_role?: UserRole | null;
   assigned_by?: number | null;
   assigned_by_name?: string | null;
+  assigned_by_role?: UserRole | null;
   assignee_name: string | null;
   assignee_email: string | null;
   title: string;
@@ -99,6 +101,7 @@ export interface TaskDTO {
   deadline: string | null;
   created_by: number | null;
   creator_name: string | null;
+  creator_role?: UserRole | null;
   approved_by: number | null;
   approved_at: string | null;
   completed_at: string | null;

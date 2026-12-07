@@ -67,8 +67,11 @@ export async function GET(req: NextRequest) {
         p.name AS project_name,
         u.name AS assignee_name,
         u.email AS assignee_email,
+        u.role AS assignee_role,
         c.name AS creator_name,
+        c.role AS creator_role,
         a.name AS assigned_by_name,
+        a.role AS assigned_by_role,
         (SELECT COUNT(*) FROM task_files tf WHERE tf.task_id = t.id) AS file_count,
         (SELECT COUNT(*) FROM task_shared_links tsl WHERE tsl.task_id = t.id) AS link_count,
         (SELECT COUNT(*) FROM task_comments tc WHERE tc.task_id = t.id) AS comment_count
@@ -91,9 +94,13 @@ export async function GET(req: NextRequest) {
     project_id: r.project_id ? Number(r.project_id) : null,
     project_name: r.project_name ? String(r.project_name) : null,
     assigned_to: r.assigned_to ? Number(r.assigned_to) : null,
+    assignee_role: r.assignee_role ? String(r.assignee_role) : null,
     assigned_by: r.assigned_by ? Number(r.assigned_by) : null,
     assigned_by_name: r.assigned_by_name
       ? String(r.assigned_by_name)
+      : null,
+    assigned_by_role: r.assigned_by_role
+      ? String(r.assigned_by_role)
       : null,
     assignee_name: r.assignee_name ? String(r.assignee_name) : null,
     assignee_email: r.assignee_email ? String(r.assignee_email) : null,
@@ -104,6 +111,7 @@ export async function GET(req: NextRequest) {
     deadline: r.deadline ? String(r.deadline) : null,
     created_by: r.created_by ? Number(r.created_by) : null,
     creator_name: r.creator_name ? String(r.creator_name) : null,
+    creator_role: r.creator_role ? String(r.creator_role) : null,
     approved_by: r.approved_by ? Number(r.approved_by) : null,
     approved_at: r.approved_at ? String(r.approved_at) : null,
     completed_at: r.completed_at ? String(r.completed_at) : null,

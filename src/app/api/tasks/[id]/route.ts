@@ -20,8 +20,10 @@ export async function GET(
   const db = await ensureDbInitialized();
   const taskRes = await db.execute({
     sql: `
-            SELECT t.*, p.name AS project_name, u.name AS assignee_name, u.email AS assignee_email,
-              c.name AS creator_name, a.name AS assigned_by_name
+                  SELECT t.*, p.name AS project_name, u.name AS assignee_name,
+                    u.email AS assignee_email, u.role AS assignee_role,
+                    c.name AS creator_name, c.role AS creator_role,
+                    a.name AS assigned_by_name, a.role AS assigned_by_role
       FROM tasks t
       LEFT JOIN projects p ON p.id = t.project_id
       LEFT JOIN users u ON u.id = t.assigned_to
@@ -80,9 +82,13 @@ export async function GET(
       project_id: task.project_id ? Number(task.project_id) : null,
       project_name: task.project_name ? String(task.project_name) : null,
       assigned_to: task.assigned_to ? Number(task.assigned_to) : null,
+      assignee_role: task.assignee_role ? String(task.assignee_role) : null,
       assigned_by: task.assigned_by ? Number(task.assigned_by) : null,
       assigned_by_name: task.assigned_by_name
         ? String(task.assigned_by_name)
+        : null,
+      assigned_by_role: task.assigned_by_role
+        ? String(task.assigned_by_role)
         : null,
       assignee_name: task.assignee_name ? String(task.assignee_name) : null,
       assignee_email: task.assignee_email ? String(task.assignee_email) : null,
@@ -93,6 +99,7 @@ export async function GET(
       deadline: task.deadline ? String(task.deadline) : null,
       created_by: task.created_by ? Number(task.created_by) : null,
       creator_name: task.creator_name ? String(task.creator_name) : null,
+      creator_role: task.creator_role ? String(task.creator_role) : null,
       approved_by: task.approved_by ? Number(task.approved_by) : null,
       approved_at: task.approved_at ? String(task.approved_at) : null,
       completed_at: task.completed_at ? String(task.completed_at) : null,

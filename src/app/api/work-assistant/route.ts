@@ -228,8 +228,12 @@ export async function POST(request: Request) {
       httpOptions: { timeout: 25000 },
     };
     const primaryModel = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-    const fallbackModel =
-      process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash";
+    const fallbackModels = Array.from(
+      new Set([
+        process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+      ])
+    ).filter((model) => model !== primaryModel);
     const generateResponse = (model: string) =>
       ai.models.generateContent({
         model,
@@ -237,19 +241,34 @@ export async function POST(request: Request) {
         config: generationConfig,
       });
 
-    let response;
+    let response: Awaited<ReturnType<typeof generateResponse>> | null = null;
     try {
       response = await generateResponse(primaryModel);
     } catch (primaryError) {
-      if (
-        readErrorStatus(primaryError) !== 503 ||
-        fallbackModel === primaryModel
-      ) {
+      if (![404, 503].includes(readErrorStatus(primaryError) || 0)) {
         throw primaryError;
       }
-      response = await generateResponse(fallbackModel);
+
+      let lastFallbackError: unknown = primaryError;
+      let fallbackSucceeded = false;
+      for (const fallbackModel of fallbackModels) {
+        try {
+          response = await generateResponse(fallbackModel);
+          fallbackSucceeded = true;
+          break;
+        } catch (fallbackError) {
+          lastFallbackError = fallbackError;
+          if (![404, 503].includes(readErrorStatus(fallbackError) || 0)) {
+            throw fallbackError;
+          }
+        }
+      }
+      if (!fallbackSucceeded) throw lastFallbackError;
     }
 
+    if (!response) {
+      throw new Error("Gemini did not return a response.");
+    }
     const answer = response.text?.trim();
     if (!answer) {
       return NextResponse.json(

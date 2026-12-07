@@ -20,11 +20,13 @@ export async function GET(
   const db = await ensureDbInitialized();
   const taskRes = await db.execute({
     sql: `
-      SELECT t.*, p.name AS project_name, u.name AS assignee_name, u.email AS assignee_email, c.name AS creator_name
+            SELECT t.*, p.name AS project_name, u.name AS assignee_name, u.email AS assignee_email,
+              c.name AS creator_name, a.name AS assigned_by_name
       FROM tasks t
       LEFT JOIN projects p ON p.id = t.project_id
       LEFT JOIN users u ON u.id = t.assigned_to
       LEFT JOIN users c ON c.id = t.created_by
+            LEFT JOIN users a ON a.id = t.assigned_by
       WHERE t.id = ?
       LIMIT 1
     `,
@@ -78,6 +80,10 @@ export async function GET(
       project_id: task.project_id ? Number(task.project_id) : null,
       project_name: task.project_name ? String(task.project_name) : null,
       assigned_to: task.assigned_to ? Number(task.assigned_to) : null,
+      assigned_by: task.assigned_by ? Number(task.assigned_by) : null,
+      assigned_by_name: task.assigned_by_name
+        ? String(task.assigned_by_name)
+        : null,
       assignee_name: task.assignee_name ? String(task.assignee_name) : null,
       assignee_email: task.assignee_email ? String(task.assignee_email) : null,
       title: String(task.title),
@@ -255,6 +261,9 @@ export async function PATCH(
       : existing.assigned_to
         ? Number(existing.assigned_to)
         : null;
+  const assignmentChanged =
+    assignedTo !==
+    (existing.assigned_to ? Number(existing.assigned_to) : null);
   const priority = body.priority
     ? String(body.priority)
     : String(existing.priority);
@@ -307,7 +316,9 @@ export async function PATCH(
 
   await db.execute({
     sql: `UPDATE tasks
-          SET title = ?, description = ?, project_id = ?, assigned_to = ?, priority = ?, status = ?, deadline = ?,
+          SET title = ?, description = ?, project_id = ?, assigned_to = ?,
+              assigned_by = CASE WHEN ? = 1 THEN ? ELSE assigned_by END,
+              priority = ?, status = ?, deadline = ?,
               completed_at = CASE
                 WHEN ? IN ('Completed', 'Approved') THEN COALESCE(completed_at, datetime('now'))
                 ELSE NULL
@@ -318,6 +329,8 @@ export async function PATCH(
       description,
       projectId,
       assignedTo,
+      assignmentChanged ? 1 : 0,
+      session.id,
       priority,
       status,
       deadline,

@@ -88,6 +88,8 @@ export interface TaskDTO {
   project_id: number | null;
   project_name: string | null;
   assigned_to: number | null;
+  assigned_by?: number | null;
+  assigned_by_name?: string | null;
   assignee_name: string | null;
   assignee_email: string | null;
   title: string;

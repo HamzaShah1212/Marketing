@@ -779,6 +779,82 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [tasks]);
 
+  const projectAssignmentSummary = useMemo(() => {
+    type PersonAssignment = {
+      name: string;
+      taskCount: number;
+      openTaskCount: number;
+    };
+    type ProjectAssignment = {
+      admins: Map<number, PersonAssignment>;
+      users: Map<number, PersonAssignment>;
+      unassignedOpenTaskCount: number;
+    };
+
+    const summaries = new Map<number, ProjectAssignment>();
+    const addAssignment = (
+      people: Map<number, PersonAssignment>,
+      userId: number,
+      name: string,
+      isOpen: boolean
+    ) => {
+      const current = people.get(userId);
+      if (current) {
+        current.taskCount += 1;
+        if (isOpen) current.openTaskCount += 1;
+      } else {
+        people.set(userId, {
+          name,
+          taskCount: 1,
+          openTaskCount: isOpen ? 1 : 0,
+        });
+      }
+    };
+
+    tasks.forEach((task) => {
+      if (task.project_id === null) return;
+      let summary = summaries.get(task.project_id);
+      if (!summary) {
+        summary = {
+          admins: new Map(),
+          users: new Map(),
+          unassignedOpenTaskCount: 0,
+        };
+        summaries.set(task.project_id, summary);
+      }
+
+      const isOpen = task.status !== "Completed" && task.status !== "Approved";
+      const assignerId = task.assigned_by ?? task.created_by;
+      const assigner = users.find((user) => user.id === assignerId);
+      const assignee = users.find((user) => user.id === task.assigned_to);
+      const adminIds = new Set<number>();
+
+      if (
+        assigner &&
+        (assigner.role === "Admin" || assigner.role === "SuperAdmin")
+      ) {
+        adminIds.add(assigner.id);
+      }
+      if (
+        assignee &&
+        (assignee.role === "Admin" || assignee.role === "SuperAdmin")
+      ) {
+        adminIds.add(assignee.id);
+      } else if (assignee?.role === "Employee") {
+        addAssignment(summary.users, assignee.id, assignee.name, isOpen);
+      } else if (!task.assigned_to && isOpen) {
+        summary.unassignedOpenTaskCount += 1;
+      }
+
+      adminIds.forEach((adminId) => {
+        const admin = users.find((user) => user.id === adminId);
+        if (admin) addAssignment(summary.admins, admin.id, admin.name, isOpen);
+      });
+    });
+
+    return summaries;
+  }, [tasks, users]);
+
   const initials = initialUser.name
     .split(" ")
     .map((w) => w[0])
@@ -1601,7 +1677,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                 {t.assignee_name || "Unassigned"}
                               </td>
                               <td className="px-4 py-3 text-slate-600">
-                                {t.creator_name || "Admin"}
+                                {t.assigned_by_name || t.creator_name || "Admin"}
                               </td>
                               <td className="px-4 py-3">
                                 <PriorityBadge priority={t.priority} />
@@ -2227,7 +2303,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <thead>
                     <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
                       <th className="px-4 py-3">Name</th>
-                      <th className="px-4 py-3">Admin Working on This Project</th>
+                      <th className="px-4 py-3">Admins Who Assigned Tasks</th>
                       <th className="px-4 py-3">Users Working on This Project</th>
                       <th className="px-4 py-3">Description</th>
                       <th className="px-4 py-3">Social Media</th>
@@ -2248,66 +2324,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       ).flatMap(([label, url]) =>
                         url ? [{ label, url }] : []
                       );
-                      const projectActivity = activeProjectWork.find(
-                        (activity) => activity.id === p.id
-                      );
-                      const workingAdmins = new Map<
-                        number,
-                        { name: string; taskCount: number }
-                      >();
-                      const workingUsers = new Map<
-                        number,
-                        { name: string; taskCount: number }
-                      >();
-                      projectActivity?.tasks.forEach((task) => {
-                        const taskAdmins = new Set<number>();
-                        const creator = users.find(
-                          (user) => user.id === task.created_by
-                        );
-                        const assignee = users.find(
-                          (user) => user.id === task.assigned_to
-                        );
-
-                        if (
-                          creator &&
-                          (creator.role === "Admin" ||
-                            creator.role === "SuperAdmin")
-                        ) {
-                          taskAdmins.add(creator.id);
-                        }
-                        if (
-                          assignee &&
-                          (assignee.role === "Admin" ||
-                            assignee.role === "SuperAdmin")
-                        ) {
-                          taskAdmins.add(assignee.id);
-                        } else if (assignee?.role === "Employee") {
-                          const member = workingUsers.get(assignee.id);
-                          if (member) {
-                            member.taskCount += 1;
-                          } else {
-                            workingUsers.set(assignee.id, {
-                              name: assignee.name,
-                              taskCount: 1,
-                            });
-                          }
-                        }
-                        taskAdmins.forEach((adminId) => {
-                          const admin = users.find(
-                            (user) => user.id === adminId
-                          );
-                          if (!admin) return;
-                          const member = workingAdmins.get(adminId);
-                          if (member) {
-                            member.taskCount += 1;
-                          } else {
-                            workingAdmins.set(adminId, {
-                              name: admin.name,
-                              taskCount: 1,
-                            });
-                          }
-                        });
-                      });
+                      const assignmentSummary =
+                        projectAssignmentSummary.get(p.id);
 
                       return (
                       <tr key={p.id} className="hover:bg-slate-50">
@@ -2315,17 +2333,20 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           {p.name}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
-                          {workingAdmins.size > 0 ? (
+                          {assignmentSummary?.admins.size ? (
                             <div className="min-w-40 space-y-1">
-                              {Array.from(workingAdmins.entries()).map(
+                              {Array.from(assignmentSummary.admins.entries()).map(
                                 ([userId, admin]) => (
                                   <div key={userId} className="whitespace-nowrap">
                                     <span className="font-medium text-slate-800">
                                       {admin.name}
                                     </span>
                                     <span className="ml-1 text-slate-400">
-                                      · {admin.taskCount} active task
+                                      · {admin.taskCount} task
                                       {admin.taskCount === 1 ? "" : "s"}
+                                      {admin.openTaskCount > 0
+                                        ? ` (${admin.openTaskCount} open)`
+                                        : ""}
                                     </span>
                                   </div>
                                 )
@@ -2333,36 +2354,38 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                             </div>
                           ) : (
                             <span className="text-slate-400">
-                              No active admin work
+                              No task assigned by an Admin
                             </span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           <div className="min-w-40 space-y-1">
-                            {Array.from(workingUsers.entries()).map(
+                            {Array.from(assignmentSummary?.users.entries() || []).map(
                               ([userId, user]) => (
                                 <div key={userId} className="whitespace-nowrap">
                                   <span className="font-medium text-slate-800">
                                     {user.name}
                                   </span>
                                   <span className="ml-1 text-slate-400">
-                                    · {user.taskCount} active task
+                                    · {user.taskCount} task
                                     {user.taskCount === 1 ? "" : "s"}
+                                    {user.openTaskCount > 0
+                                      ? ` (${user.openTaskCount} open)`
+                                      : ""}
                                   </span>
                                 </div>
                               )
                             )}
-                            {projectActivity?.tasks
-                              .filter((task) => !task.assigned_to)
-                              .map((task) => (
-                                <div key={task.id} className="text-slate-500">
-                                  Unassigned: {task.title}
-                                </div>
-                              ))}
-                            {workingUsers.size === 0 &&
-                              !projectActivity?.tasks.some(
-                                (task) => !task.assigned_to
-                              ) && (
+                            {assignmentSummary?.unassignedOpenTaskCount ? (
+                              <div className="text-slate-500">
+                                {assignmentSummary.unassignedOpenTaskCount} unassigned open task
+                                {assignmentSummary.unassignedOpenTaskCount === 1
+                                  ? ""
+                                  : "s"}
+                              </div>
+                            ) : null}
+                            {!assignmentSummary?.users.size &&
+                              !assignmentSummary?.unassignedOpenTaskCount && (
                               <span className="text-slate-400">
                                 No assigned users
                               </span>

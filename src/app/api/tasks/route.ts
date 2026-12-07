@@ -68,6 +68,7 @@ export async function GET(req: NextRequest) {
         u.name AS assignee_name,
         u.email AS assignee_email,
         c.name AS creator_name,
+        a.name AS assigned_by_name,
         (SELECT COUNT(*) FROM task_files tf WHERE tf.task_id = t.id) AS file_count,
         (SELECT COUNT(*) FROM task_shared_links tsl WHERE tsl.task_id = t.id) AS link_count,
         (SELECT COUNT(*) FROM task_comments tc WHERE tc.task_id = t.id) AS comment_count
@@ -76,6 +77,7 @@ export async function GET(req: NextRequest) {
       LEFT JOIN projects p ON p.id = t.project_id
       LEFT JOIN users u ON u.id = t.assigned_to
       LEFT JOIN users c ON c.id = t.created_by
+      LEFT JOIN users a ON a.id = t.assigned_by
       ${whereClause}
       ORDER BY t.id DESC
     `,
@@ -89,6 +91,10 @@ export async function GET(req: NextRequest) {
     project_id: r.project_id ? Number(r.project_id) : null,
     project_name: r.project_name ? String(r.project_name) : null,
     assigned_to: r.assigned_to ? Number(r.assigned_to) : null,
+    assigned_by: r.assigned_by ? Number(r.assigned_by) : null,
+    assigned_by_name: r.assigned_by_name
+      ? String(r.assigned_by_name)
+      : null,
     assignee_name: r.assignee_name ? String(r.assignee_name) : null,
     assignee_email: r.assignee_email ? String(r.assignee_email) : null,
     title: String(r.title),

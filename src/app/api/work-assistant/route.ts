@@ -542,7 +542,7 @@ export async function POST(request: Request) {
         retryOptions: { attempts: 1 },
       },
     };
-    const primaryModel = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+    const primaryModel = process.env.GEMINI_MODEL || "gemini-3.5-flash";
     const fallbackModels = Array.from(
       new Set([
         process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite",

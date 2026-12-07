@@ -756,6 +756,29 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     (member) => member.projects.length > 0
   ).length;
 
+  const activeProjectWork = useMemo(() => {
+    const groups = new Map<
+      number | "unassigned",
+      { name: string; tasks: TaskDTO[] }
+    >();
+
+    tasks
+      .filter((task) => task.status === "In Progress")
+      .forEach((task) => {
+        const projectKey = task.project_id ?? "unassigned";
+        const group = groups.get(projectKey) || {
+          name: task.project_name || "No project assigned",
+          tasks: [],
+        };
+        group.tasks.push(task);
+        groups.set(projectKey, group);
+      });
+
+    return Array.from(groups.entries())
+      .map(([id, project]) => ({ id, ...project }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [tasks]);
+
   const initials = initialUser.name
     .split(" ")
     .map((w) => w[0])
@@ -1871,7 +1894,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
                   <p className="text-xs font-medium text-slate-500">
                     Active team members
@@ -1888,6 +1911,72 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     {workingMemberCount}
                   </p>
                 </div>
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <p className="text-xs font-medium text-slate-500">
+                    Projects in progress
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-[#0263b7]">
+                    {activeProjectWork.length}
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div className="border-b border-slate-200 px-5 py-4">
+                  <h2 className="text-base font-bold text-slate-900">
+                    Project activity
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    In-progress tasks and their assigned team members
+                  </p>
+                </div>
+                {activeProjectWork.length === 0 ? (
+                  <p className="px-5 py-8 text-center text-sm text-slate-500">
+                    No projects currently have tasks marked In Progress.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {activeProjectWork.map((project) => (
+                      <article key={project.id} className="px-5 py-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            {project.name}
+                          </h3>
+                          <span className="text-xs text-slate-400">
+                            {project.tasks.length} in-progress task
+                            {project.tasks.length === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                        <ul className="mt-3 space-y-2">
+                          {project.tasks.map((task) => {
+                            const assignee = users.find(
+                              (user) => user.id === task.assigned_to
+                            );
+
+                            return (
+                              <li
+                                key={task.id}
+                                className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailTaskId(task.id)}
+                                  className="text-left text-[#0263b7] hover:underline"
+                                >
+                                  {task.title}
+                                </button>
+                                <span className="shrink-0 text-xs text-slate-500">
+                                  {task.assignee_name || "Unassigned"}
+                                  {assignee ? ` · ${assignee.role}` : ""}
+                                </span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">

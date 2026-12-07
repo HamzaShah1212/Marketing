@@ -104,6 +104,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [chatUnread, setChatUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [assistantInput, setAssistantInput] = useState("");
+  const [assistantSending, setAssistantSending] = useState(false);
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
     {
       id: "welcome",
@@ -931,99 +932,57 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     return summaries;
   }, [tasks, users]);
 
-  function answerWorkQuestion(question: string) {
-    const normalized = question.toLowerCase();
-    const statusLabels: TaskStatus[] = [
-      "Pending",
-      "In Progress",
-      "Paused",
-      "Completed",
-      "Approved",
-      "Rejected",
-    ];
-    const getStatusCounts = (items: TaskDTO[]) =>
-      statusLabels.map(
-        (status) =>
-          `${status}: ${items.filter((task) => task.status === status).length}`
-      );
-    const openTasks = (items: TaskDTO[]) =>
-      items.filter(
-        (task) => task.status !== "Completed" && task.status !== "Approved"
-      );
-    const matchedUser = [...users]
-      .filter((user) => normalized.includes(user.name.toLowerCase()))
-      .sort((a, b) => b.name.length - a.name.length)[0];
-
-    if (matchedUser) {
-      const userTasks = tasks.filter((task) => task.assigned_to === matchedUser.id);
-      const remainingTasks = openTasks(userTasks);
-      const requestedStatus = statusLabels.find((status) =>
-        normalized.includes(status.toLowerCase())
-      );
-      const listedTasks = requestedStatus
-        ? userTasks.filter((task) => task.status === requestedStatus)
-        : remainingTasks;
-      const taskLines = listedTasks.slice(0, 8).map((task) => {
-        const projectName = task.project_name || "No project";
-        return `- ${task.title} (${projectName}, ${task.status})`;
-      });
-      const moreTasks = listedTasks.length - taskLines.length;
-
-      return [
-        `${matchedUser.name} has ${userTasks.length} assigned task(s), with ${remainingTasks.length} remaining.`,
-        getStatusCounts(userTasks).join(" · "),
-        taskLines.length ? taskLines.join("\n") : "No matching tasks.",
-        moreTasks > 0 ? `And ${moreTasks} more task(s).` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-    }
-
-    const asksForEveryEmployee =
-      /every employee|each employee|all employees|all team|team workload|saray|sab employees|sab users/.test(
-        normalized
-      );
-    if (asksForEveryEmployee) {
-      const employeeSummaries = users
-        .filter((user) => user.role === "Employee" && user.status === "Active")
-        .map((user) => {
-          const userTasks = tasks.filter((task) => task.assigned_to === user.id);
-          return `${user.name}: ${openTasks(userTasks).length} remaining of ${userTasks.length} total`;
-        });
-      return employeeSummaries.length
-        ? employeeSummaries.join("\n")
-        : "No active employees found.";
-    }
-
-    const askedStatus = statusLabels.find((status) =>
-      normalized.includes(status.toLowerCase())
-    );
-    const statusCounts = getStatusCounts(tasks);
-    const total = tasks.length;
-    const overallSummary = `Overall: ${total} task(s). ${statusCounts.join(" · ")}`;
-
-    if (askedStatus) {
-      const matchingTasks = tasks.filter((task) => task.status === askedStatus);
-      return `${overallSummary}\n${askedStatus}: ${matchingTasks.length} task(s).`;
-    }
-    return overallSummary;
-  }
-
-  function handleAssistantSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleAssistantSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = assistantInput.trim();
-    if (!question) return;
+    if (!question || assistantSending) return;
+
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setAssistantSending(true);
+    setAssistantInput("");
 
     setAssistantMessages((current) => [
       ...current,
-      { id: `user-${Date.now()}`, role: "user", text: question },
+      { id: `user-${requestId}`, role: "user", text: question },
       {
-        id: `assistant-${Date.now()}`,
+        id: `assistant-${requestId}`,
         role: "assistant",
-        text: answerWorkQuestion(question),
+        text: "Thinking...",
       },
     ]);
-    setAssistantInput("");
+
+    try {
+      const response = await fetch("/api/work-assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      const data = await response.json();
+      const answer = response.ok
+        ? String(data.answer || "Gemini returned an empty response.")
+        : String(data.error || "The assistant could not answer right now.");
+
+      setAssistantMessages((current) =>
+        current.map((message) =>
+          message.id === `assistant-${requestId}`
+            ? { ...message, text: answer }
+            : message
+        )
+      );
+    } catch {
+      setAssistantMessages((current) =>
+        current.map((message) =>
+          message.id === `assistant-${requestId}`
+            ? {
+                ...message,
+                text: "Could not reach the assistant. Check your connection and try again.",
+              }
+            : message
+        )
+      );
+    } finally {
+      setAssistantSending(false);
+    }
   }
 
   const initials = initialUser.name
@@ -2190,12 +2149,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     />
                     <button
                       type="submit"
-                      disabled={!assistantInput.trim()}
+                      disabled={!assistantInput.trim() || assistantSending}
                       aria-label="Send question"
                       title="Send question"
                       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0263b7] text-white hover:bg-[#025197] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Send className="h-4 w-4" />
+                      {assistantSending ? (
+                        <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
                     </button>
                   </form>
                 </div>

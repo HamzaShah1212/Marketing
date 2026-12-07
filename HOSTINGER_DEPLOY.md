@@ -19,6 +19,7 @@ Repository: `https://github.com/HamzaShah1212/Marketing.git`
 3. Set build & start commands:
    - **Build command**: `npm install && npm run build`
    - **Start command**: `npm start`
+   - Use **Node.js 22 or later** for the Gemini SDK.
 4. Uploads are stored in folders inside the app root, matching the original
    `Marketing-main` setup:
    - `uploads/tasks`
@@ -51,3 +52,10 @@ If `MYSQL_HOST` is not set, the app automatically connects to Turso using:
 - `TURSO_AUTH_TOKEN=...`
 - `JWT_SECRET=your-long-random-secret`
 - `FORCE_HTTPS_COOKIE=true`
+
+## 4. Configure the Gemini Work Assistant
+Add these server-side environment variables in Hostinger (and locally in `.env.local`):
+- `GEMINI_API_KEY=your-google-ai-studio-key`
+- `GEMINI_MODEL=gemini-3.8-flash` (optional; this is the default)
+
+Keep the API key in environment variables only; never add it to client-side code or commit it to Git. Restart or redeploy the app after setting the variables.

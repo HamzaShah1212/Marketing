@@ -2227,8 +2227,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <thead>
                     <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
                       <th className="px-4 py-3">Name</th>
-                      <th className="px-4 py-3">Project Admin</th>
-                      <th className="px-4 py-3">Working Now</th>
+                      <th className="px-4 py-3">Admin Working on This Project</th>
+                      <th className="px-4 py-3">Users Working on This Project</th>
                       <th className="px-4 py-3">Description</th>
                       <th className="px-4 py-3">Social Media</th>
                       <th className="px-4 py-3">Start Date</th>
@@ -2251,32 +2251,63 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       const projectActivity = activeProjectWork.find(
                         (activity) => activity.id === p.id
                       );
-                      const workingMembers = new Map<
+                      const workingAdmins = new Map<
                         number,
-                        { name: string; role: string; taskCount: number }
+                        { name: string; taskCount: number }
+                      >();
+                      const workingUsers = new Map<
+                        number,
+                        { name: string; taskCount: number }
                       >();
                       projectActivity?.tasks.forEach((task) => {
-                        if (!task.assigned_to) return;
+                        const taskAdmins = new Set<number>();
+                        const creator = users.find(
+                          (user) => user.id === task.created_by
+                        );
                         const assignee = users.find(
                           (user) => user.id === task.assigned_to
                         );
-                        const member = workingMembers.get(task.assigned_to);
-                        if (member) {
-                          member.taskCount += 1;
-                        } else {
-                          workingMembers.set(task.assigned_to, {
-                            name: assignee?.name || task.assignee_name || "Team member",
-                            role: assignee?.role || "Team member",
-                            taskCount: 1,
-                          });
+
+                        if (
+                          creator &&
+                          (creator.role === "Admin" ||
+                            creator.role === "SuperAdmin")
+                        ) {
+                          taskAdmins.add(creator.id);
                         }
+                        if (
+                          assignee &&
+                          (assignee.role === "Admin" ||
+                            assignee.role === "SuperAdmin")
+                        ) {
+                          taskAdmins.add(assignee.id);
+                        } else if (assignee?.role === "Employee") {
+                          const member = workingUsers.get(assignee.id);
+                          if (member) {
+                            member.taskCount += 1;
+                          } else {
+                            workingUsers.set(assignee.id, {
+                              name: assignee.name,
+                              taskCount: 1,
+                            });
+                          }
+                        }
+                        taskAdmins.forEach((adminId) => {
+                          const admin = users.find(
+                            (user) => user.id === adminId
+                          );
+                          if (!admin) return;
+                          const member = workingAdmins.get(adminId);
+                          if (member) {
+                            member.taskCount += 1;
+                          } else {
+                            workingAdmins.set(adminId, {
+                              name: admin.name,
+                              taskCount: 1,
+                            });
+                          }
+                        });
                       });
-                      const projectAdmin = users.find(
-                        (user) =>
-                          user.id === p.created_by &&
-                          (user.role === "Admin" ||
-                            user.role === "SuperAdmin")
-                      );
 
                       return (
                       <tr key={p.id} className="hover:bg-slate-50">
@@ -2284,28 +2315,39 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           {p.name}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
-                          {projectAdmin ? (
-                            <span>
-                              {projectAdmin.name}
-                              <span className="ml-1 text-slate-400">
-                                · {projectAdmin.role}
-                              </span>
-                            </span>
+                          {workingAdmins.size > 0 ? (
+                            <div className="min-w-40 space-y-1">
+                              {Array.from(workingAdmins.entries()).map(
+                                ([userId, admin]) => (
+                                  <div key={userId} className="whitespace-nowrap">
+                                    <span className="font-medium text-slate-800">
+                                      {admin.name}
+                                    </span>
+                                    <span className="ml-1 text-slate-400">
+                                      · {admin.taskCount} active task
+                                      {admin.taskCount === 1 ? "" : "s"}
+                                    </span>
+                                  </div>
+                                )
+                              )}
+                            </div>
                           ) : (
-                            <span className="text-slate-400">Not recorded</span>
+                            <span className="text-slate-400">
+                              No active admin work
+                            </span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           <div className="min-w-40 space-y-1">
-                            {Array.from(workingMembers.entries()).map(
-                              ([userId, member]) => (
+                            {Array.from(workingUsers.entries()).map(
+                              ([userId, user]) => (
                                 <div key={userId} className="whitespace-nowrap">
                                   <span className="font-medium text-slate-800">
-                                    {member.name}
+                                    {user.name}
                                   </span>
                                   <span className="ml-1 text-slate-400">
-                                    · {member.role} · {member.taskCount} task
-                                    {member.taskCount === 1 ? "" : "s"}
+                                    · {user.taskCount} active task
+                                    {user.taskCount === 1 ? "" : "s"}
                                   </span>
                                 </div>
                               )
@@ -2317,9 +2359,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                   Unassigned: {task.title}
                                 </div>
                               ))}
-                            {!projectActivity && (
+                            {workingUsers.size === 0 &&
+                              !projectActivity?.tasks.some(
+                                (task) => !task.assigned_to
+                              ) && (
                               <span className="text-slate-400">
-                                No active work
+                                No assigned users
                               </span>
                             )}
                           </div>

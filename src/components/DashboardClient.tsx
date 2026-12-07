@@ -5,6 +5,7 @@ import {
   Bell,
   BarChart3,
   Building2,
+  Activity,
   Calendar,
   CalendarCheck,
   CheckCheck,
@@ -67,6 +68,7 @@ type ActiveTab =
   | "deadlines"
   | "attendance"
   | "productivity"
+  | "currently_working"
   | "client_reports"
   | "project_files"
   | "files"
@@ -330,6 +332,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   useEffect(() => {
     fetchAll();
   }, [fetchAll]);
+
+  useEffect(() => {
+    if (!isAdmin || activeTab !== "currently_working") return;
+    const timer = setInterval(() => void fetchAll(), 30000);
+    return () => clearInterval(timer);
+  }, [activeTab, fetchAll, isAdmin]);
 
   useEffect(() => {
     const timer = setInterval(fetchNotifications, 5000);
@@ -714,6 +722,40 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     );
   }, [projectSearch, projects]);
 
+  const activeTeamMembers = useMemo(
+    () =>
+      users
+        .filter((user) => user.status === "Active")
+        .map((user) => {
+          const userTasks = tasks.filter(
+            (task) =>
+              task.assigned_to === user.id && task.status === "In Progress"
+          );
+          const projectGroups = new Map<
+            number | "unassigned",
+            { name: string; tasks: TaskDTO[] }
+          >();
+
+          userTasks.forEach((task) => {
+            const projectKey = task.project_id ?? "unassigned";
+            const group = projectGroups.get(projectKey) || {
+              name: task.project_name || "No project assigned",
+              tasks: [],
+            };
+            group.tasks.push(task);
+            projectGroups.set(projectKey, group);
+          });
+
+          return { user, projects: Array.from(projectGroups.values()) };
+        })
+        .sort((a, b) => a.user.name.localeCompare(b.user.name)),
+    [tasks, users]
+  );
+
+  const workingMemberCount = activeTeamMembers.filter(
+    (member) => member.projects.length > 0
+  ).length;
+
   const initials = initialUser.name
     .split(" ")
     .map((w) => w[0])
@@ -770,6 +812,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "productivity",
       label: "Productivity",
       icon: <BarChart3 className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "currently_working",
+      label: "Currently Working",
+      icon: <Activity className="w-4 h-4" />,
       adminOnly: true,
     },
     {
@@ -1802,6 +1850,119 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           {/* ==================== PRODUCTIVITY TAB ==================== */}
           {activeTab === "productivity" && isAdmin && (
             <ProductivityView users={users} tasks={tasks} projects={projects} />
+          )}
+          {activeTab === "currently_working" && isAdmin && (
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
+                <div>
+                  <h1 className="text-lg font-bold text-slate-900">
+                    Currently Working
+                  </h1>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Active assignments across your team
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void fetchAll()}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <RotateCcw className="h-4 w-4" /> Refresh
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <p className="text-xs font-medium text-slate-500">
+                    Active team members
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-slate-900">
+                    {activeTeamMembers.length}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+                  <p className="text-xs font-medium text-slate-500">
+                    Currently working
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-emerald-700">
+                    {workingMemberCount}
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                {activeTeamMembers.length === 0 ? (
+                  <p className="px-5 py-10 text-center text-sm text-slate-500">
+                    No active team members found.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {activeTeamMembers.map(({ user, projects: memberProjects }) => (
+                      <article
+                        key={user.id}
+                        className="grid gap-3 px-5 py-4 md:grid-cols-[220px_1fr] md:gap-6"
+                      >
+                        <div>
+                          <h2 className="text-sm font-semibold text-slate-900">
+                            {user.name}
+                          </h2>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {[user.department, user.role]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          <span
+                            className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              memberProjects.length > 0
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            {memberProjects.length > 0
+                              ? "Working now"
+                              : "No active work"}
+                          </span>
+                        </div>
+                        <div className="space-y-3">
+                          {memberProjects.length > 0 ? (
+                            memberProjects.map((project) => (
+                              <div key={project.name}>
+                                <div className="mb-1 flex flex-wrap items-center gap-2">
+                                  <h3 className="text-sm font-semibold text-slate-800">
+                                    {project.name}
+                                  </h3>
+                                  <span className="text-xs text-slate-400">
+                                    {project.tasks.length} in-progress task
+                                    {project.tasks.length === 1 ? "" : "s"}
+                                  </span>
+                                </div>
+                                <ul className="space-y-1">
+                                  {project.tasks.map((task) => (
+                                    <li key={task.id}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setDetailTaskId(task.id)}
+                                        className="text-left text-sm text-[#0263b7] hover:underline"
+                                      >
+                                        {task.title}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ))
+                          ) : (
+                            <p className="text-sm text-slate-400">
+                              No tasks currently marked In Progress.
+                            </p>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
           )}
           {activeTab === "client_reports" && isAdmin && (
             <ClientReportsView projects={projects} />

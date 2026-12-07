@@ -109,7 +109,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     {
       id: "welcome",
       role: "assistant",
-      text: "Ask about an employee's remaining tasks, all employee workloads, or overall task status totals.",
+      text: "Ask about employee workloads, attendance, productivity, today's tasks, deadlines, current work, or client reports.",
     },
   ]);
 
@@ -2096,7 +2096,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <Bot className="h-5 w-5 text-[#0263b7]" /> Work Assistant
                 </h1>
                 <p className="mt-1 text-sm text-slate-500">
-                  Ask about employee workloads or organization-wide task statuses.
+                  Ask about organization work, attendance, and reports.
                 </p>
               </header>
 
@@ -2124,8 +2124,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     {[
                       "Show overall task status",
                       "Show all employee workloads",
+                      "Who is absent today?",
+                      "Show all tasks due today for every user",
+                      "Show overdue tasks and upcoming deadlines",
+                      "Who is currently working?",
+                      "Show latest client reports",
                       ...(users.some((user) => user.role === "Employee")
                         ? [`How many tasks remain for ${users.find((user) => user.role === "Employee")?.name}?`]
+                        : []),
+                      ...(users.some((user) => user.role === "Employee")
+                        ? [`How is ${users.find((user) => user.role === "Employee")?.name}'s productivity?`]
                         : []),
                     ].map((prompt) => (
                       <button

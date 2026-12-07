@@ -57,5 +57,6 @@ If `MYSQL_HOST` is not set, the app automatically connects to Turso using:
 Add these server-side environment variables in Hostinger (and locally in `.env.local`):
 - `GEMINI_API_KEY=your-google-ai-studio-key`
 - `GEMINI_MODEL=gemini-3.8-flash` (optional; this is the default)
+- `GEMINI_FALLBACK_MODEL=gemini-2.5-flash` (optional; used if the primary model returns a temporary 503)
 
 Keep the API key in environment variables only; never add it to client-side code or commit it to Git. Restart or redeploy the app after setting the variables.

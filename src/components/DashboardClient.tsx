@@ -784,6 +784,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       name: string;
       taskCount: number;
       openTaskCount: number;
+      tasks: TaskDTO[];
     };
     type ProjectAssignment = {
       admins: Map<number, PersonAssignment>;
@@ -796,17 +797,20 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       people: Map<number, PersonAssignment>,
       userId: number,
       name: string,
-      isOpen: boolean
+      isOpen: boolean,
+      task: TaskDTO
     ) => {
       const current = people.get(userId);
       if (current) {
         current.taskCount += 1;
         if (isOpen) current.openTaskCount += 1;
+        current.tasks.push(task);
       } else {
         people.set(userId, {
           name,
           taskCount: 1,
           openTaskCount: isOpen ? 1 : 0,
+          tasks: [task],
         });
       }
     };
@@ -841,14 +845,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       ) {
         adminIds.add(assignee.id);
       } else if (assignee?.role === "Employee") {
-        addAssignment(summary.users, assignee.id, assignee.name, isOpen);
+        addAssignment(summary.users, assignee.id, assignee.name, isOpen, task);
       } else if (!task.assigned_to && isOpen) {
         summary.unassignedOpenTaskCount += 1;
       }
 
       adminIds.forEach((adminId) => {
         const admin = users.find((user) => user.id === adminId);
-        if (admin) addAssignment(summary.admins, admin.id, admin.name, isOpen);
+        if (admin) {
+          addAssignment(summary.admins, admin.id, admin.name, isOpen, task);
+        }
       });
     });
 
@@ -2337,18 +2343,34 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                             <div className="min-w-40 space-y-1">
                               {Array.from(assignmentSummary.admins.entries()).map(
                                 ([userId, admin]) => (
-                                  <div key={userId} className="whitespace-nowrap">
-                                    <span className="font-medium text-slate-800">
+                                  <details key={userId} className="group">
+                                    <summary className="cursor-pointer whitespace-nowrap font-medium text-slate-800 marker:text-[#0263b7]">
                                       {admin.name}
-                                    </span>
-                                    <span className="ml-1 text-slate-400">
-                                      · {admin.taskCount} task
-                                      {admin.taskCount === 1 ? "" : "s"}
-                                      {admin.openTaskCount > 0
-                                        ? ` (${admin.openTaskCount} open)`
-                                        : ""}
-                                    </span>
-                                  </div>
+                                      <span className="ml-1 font-normal text-slate-400">
+                                        · {admin.taskCount} task
+                                        {admin.taskCount === 1 ? "" : "s"}
+                                        {admin.openTaskCount > 0
+                                          ? ` (${admin.openTaskCount} open)`
+                                          : ""}
+                                      </span>
+                                    </summary>
+                                    <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-3">
+                                      {admin.tasks.map((task) => (
+                                        <div key={task.id}>
+                                          <button
+                                            type="button"
+                                            onClick={() => setDetailTaskId(task.id)}
+                                            className="text-left font-medium text-[#0263b7] hover:underline"
+                                          >
+                                            {task.title}
+                                          </button>
+                                          <p className="text-[11px] text-slate-500">
+                                            {task.status} · {task.priority} · Due: {task.deadline || "No deadline"}
+                                          </p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </details>
                                 )
                               )}
                             </div>
@@ -2362,18 +2384,34 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                           <div className="min-w-40 space-y-1">
                             {Array.from(assignmentSummary?.users.entries() || []).map(
                               ([userId, user]) => (
-                                <div key={userId} className="whitespace-nowrap">
-                                  <span className="font-medium text-slate-800">
+                                <details key={userId} className="group">
+                                  <summary className="cursor-pointer whitespace-nowrap font-medium text-slate-800 marker:text-[#0263b7]">
                                     {user.name}
-                                  </span>
-                                  <span className="ml-1 text-slate-400">
-                                    · {user.taskCount} task
-                                    {user.taskCount === 1 ? "" : "s"}
-                                    {user.openTaskCount > 0
-                                      ? ` (${user.openTaskCount} open)`
-                                      : ""}
-                                  </span>
-                                </div>
+                                    <span className="ml-1 font-normal text-slate-400">
+                                      · {user.taskCount} task
+                                      {user.taskCount === 1 ? "" : "s"}
+                                      {user.openTaskCount > 0
+                                        ? ` (${user.openTaskCount} open)`
+                                        : ""}
+                                    </span>
+                                  </summary>
+                                  <div className="mt-2 space-y-2 border-l-2 border-slate-200 pl-3">
+                                    {user.tasks.map((task) => (
+                                      <div key={task.id}>
+                                        <button
+                                          type="button"
+                                          onClick={() => setDetailTaskId(task.id)}
+                                          className="text-left font-medium text-[#0263b7] hover:underline"
+                                        >
+                                          {task.title}
+                                        </button>
+                                        <p className="text-[11px] text-slate-500">
+                                          {task.status} · {task.priority} · Due: {task.deadline || "No deadline"}
+                                        </p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </details>
                               )
                             )}
                             {assignmentSummary?.unassignedOpenTaskCount ? (

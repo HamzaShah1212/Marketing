@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from "fs/promises";
+import { copyFile, mkdir, unlink } from "fs/promises";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
@@ -102,4 +102,56 @@ export async function PATCH(
     args: [Number(taskRequest.user_id), `Your request "${String(taskRequest.title)}" was approved and sent to the team.`, taskId],
   });
   return NextResponse.json({ success: true, status: "Approved", task_id: taskId });
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (session.role === "Employee") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const requestId = Number((await params).id);
+  if (!requestId) return NextResponse.json({ error: "Invalid request ID." }, { status: 400 });
+
+  const db = await ensureDbInitialized();
+  const requestResult = await db.execute({
+    sql: `SELECT r.id, r.user_id, p.organization_id
+          FROM client_task_requests r
+          JOIN projects p ON p.id = r.project_id
+          WHERE r.id = ? LIMIT 1`,
+    args: [requestId],
+  });
+  const taskRequest = requestResult.rows[0];
+  if (!taskRequest) return NextResponse.json({ error: "Request not found." }, { status: 404 });
+
+  if (session.role === "Client" && Number(taskRequest.user_id) !== session.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (
+    session.role === "Admin" &&
+    session.organization_id &&
+    Number(taskRequest.organization_id) !== session.organization_id
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const refs = await db.execute({
+    sql: "SELECT file_path FROM client_task_request_files WHERE request_id = ?",
+    args: [requestId],
+  });
+  for (const file of refs.rows) {
+    const absPath = getUploadPath("task-requests", String(file.file_path));
+    await unlink(absPath).catch(() => {});
+  }
+
+  await db.execute({
+    sql: "DELETE FROM client_task_requests WHERE id = ?",
+    args: [requestId],
+  });
+
+  return NextResponse.json({ success: true });
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Clock3, FileImage, FileText, Send, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, FileImage, FileText, Send, Trash2, XCircle } from "lucide-react";
 import type { ProjectDTO, UserDTO, UserRole } from "@/lib/types";
 import { formatFileSize } from "./badges";
 
@@ -61,7 +61,14 @@ export default function ClientTaskRequestsView({
   }, []);
 
   useEffect(() => {
-    void loadRequests();
+    let active = true;
+    const run = async () => {
+      if (active) await loadRequests();
+    };
+    void run();
+    return () => {
+      active = false;
+    };
   }, [loadRequests]);
 
   async function submitRequest(event: React.FormEvent) {
@@ -110,6 +117,25 @@ export default function ClientTaskRequestsView({
         return;
       }
       onNotify(action === "approve" ? "Request approved and assigned." : "Request declined.");
+      await loadRequests();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function deleteRequest(request: ClientTaskRequest) {
+    if (!confirm(`Delete task request "${request.title}"?`)) return;
+    setBusyId(request.id);
+    try {
+      const response = await fetch(`/api/client-task-requests/${request.id}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        onNotify(data.error || "Unable to delete request.");
+        return;
+      }
+      onNotify("Task request deleted.");
       await loadRequests();
     } finally {
       setBusyId(null);
@@ -177,10 +203,21 @@ export default function ClientTaskRequestsView({
                 <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{request.description || "No additional description."}</p>
                 <p className="mt-2 text-[11px] text-slate-400">Submitted {new Date(request.created_at).toLocaleString()}</p>
               </div>
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${request.status === "Approved" ? "bg-emerald-50 text-emerald-700" : request.status === "Rejected" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>
-                {request.status === "Approved" ? <CheckCircle2 className="h-3.5 w-3.5" /> : request.status === "Rejected" ? <XCircle className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
-                {request.status}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${request.status === "Approved" ? "bg-emerald-50 text-emerald-700" : request.status === "Rejected" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>
+                  {request.status === "Approved" ? <CheckCircle2 className="h-3.5 w-3.5" /> : request.status === "Rejected" ? <XCircle className="h-3.5 w-3.5" /> : <Clock3 className="h-3.5 w-3.5" />}
+                  {request.status}
+                </span>
+                <button
+                  type="button"
+                  disabled={busyId === request.id}
+                  onClick={() => void deleteRequest(request)}
+                  title="Delete Request"
+                  className="rounded-lg bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
             {request.files.length > 0 && (

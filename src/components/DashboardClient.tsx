@@ -1260,7 +1260,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               <Menu className="w-5 h-5" />
             </button>
             <span className="font-bold text-slate-900 text-sm">
-              SafeCity TaskFlow
+              CrawlBytes TaskFlow
             </span>
           </div>
           <button
@@ -1280,7 +1280,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             <div className="relative w-64 bg-white h-full p-4 flex flex-col z-10">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
                 <span className="font-bold text-slate-900">
-                  SafeCity TaskFlow
+                  CrawlBytes TaskFlow
                 </span>
                 <button onClick={() => setMobileMenuOpen(false)}>
                   <X className="w-5 h-5 text-slate-500" />

@@ -378,7 +378,10 @@ export default function TeamChatView({
                               isMine ? "text-blue-100" : "text-slate-400"
                             }`}
                           >
-                            {new Date(m.created_at).toLocaleTimeString([], {
+                            {new Date(m.created_at).toLocaleString([], {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
                               hour: "2-digit",
                               minute: "2-digit",
                             })}

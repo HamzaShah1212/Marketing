@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SafeCity TaskFlow — Task Management System",
+  title: "CrawlBytes TaskFlow — Task Management System",
   description:
     "Role-based Task Management System with Turso, file sharing, approvals, and real-time notifications.",
 };

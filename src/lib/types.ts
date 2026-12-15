@@ -1,4 +1,4 @@
-export type UserRole = "SuperAdmin" | "Admin" | "Employee";
+export type UserRole = "SuperAdmin" | "Admin" | "Employee" | "Client";
 export type UserStatus = "Active" | "Inactive";
 export type TaskPriority = "Critical" | "High" | "Medium" | "Low";
 export type TaskStatus =
@@ -32,6 +32,7 @@ export interface UserDTO {
   organization_name?: string | null;
   created_at?: string;
   task_count?: number;
+  project_ids?: number[];
 }
 
 export interface ProjectDTO {

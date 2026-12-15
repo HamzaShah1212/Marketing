@@ -126,7 +126,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       name VARCHAR(150) NOT NULL,
       email VARCHAR(200) NOT NULL UNIQUE,
       password VARCHAR(255) NOT NULL,
-      role ENUM('SuperAdmin', 'Admin', 'Employee') NOT NULL DEFAULT 'Employee',
+      role ENUM('SuperAdmin', 'Admin', 'Employee', 'Client') NOT NULL DEFAULT 'Employee',
       status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
       department VARCHAR(150) DEFAULT 'Operations',
       organization_id INT NULL,
@@ -149,6 +149,15 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS client_project_access (
+      user_id INT NOT NULL,
+      project_id INT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, project_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
     `CREATE TABLE IF NOT EXISTS client_reports (
@@ -386,6 +395,8 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INT NULL");
   }
 
+  await db.execute("ALTER TABLE users MODIFY role ENUM('SuperAdmin', 'Admin', 'Employee', 'Client') NOT NULL DEFAULT 'Employee'");
+
   await seedInitialData(db);
 }
 
@@ -410,7 +421,7 @@ async function initTursoSchemaAndSeed(
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee')) DEFAULT 'Employee',
+      role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee', 'Client')) DEFAULT 'Employee',
       status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
       department TEXT DEFAULT 'Operations',
       organization_id INTEGER,
@@ -433,6 +444,15 @@ async function initTursoSchemaAndSeed(
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
       FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS client_project_access (
+      user_id INTEGER NOT NULL,
+      project_id INTEGER NOT NULL,
+      created_at TEXT DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, project_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS client_reports (
@@ -634,7 +654,7 @@ async function initTursoSchemaAndSeed(
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
-        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee')) DEFAULT 'Employee',
+        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee', 'Client')) DEFAULT 'Employee',
         status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
         department TEXT DEFAULT 'Operations',
         organization_id INTEGER,
@@ -643,6 +663,32 @@ async function initTursoSchemaAndSeed(
       );
       INSERT INTO users_new (id, name, email, password, role, status, department, organization_id, created_at)
       SELECT id, name, email, password, role, status, department, 1, created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+      PRAGMA foreign_keys = ON;
+    `);
+  }
+
+  const userSchema = await db.execute(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users' LIMIT 1"
+  );
+  if (String(userSchema.rows[0]?.sql || "").includes("role IN ('SuperAdmin', 'Admin', 'Employee')")) {
+    await rawClient.executeMultiple(`
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE users_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password TEXT NOT NULL,
+        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee', 'Client')) DEFAULT 'Employee',
+        status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
+        department TEXT DEFAULT 'Operations',
+        organization_id INTEGER,
+        created_at TEXT DEFAULT (datetime('now')),
+        FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL
+      );
+      INSERT INTO users_new (id, name, email, password, role, status, department, organization_id, created_at)
+      SELECT id, name, email, password, role, status, department, organization_id, created_at FROM users;
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
       PRAGMA foreign_keys = ON;

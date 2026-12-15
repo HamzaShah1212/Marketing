@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { clientCanAccessTask } from "@/lib/client-access";
 
 export async function GET(
   _req: NextRequest,
@@ -40,10 +41,14 @@ export async function GET(
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
 
+  if (!(await clientCanAccessTask(db, session, taskId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const isAdminOrSuper =
     session.role === "Admin" || session.role === "SuperAdmin";
 
-  if (!isAdminOrSuper && Number(task.assigned_to) !== session.id) {
+  if (!isAdminOrSuper && session.role !== "Client" && Number(task.assigned_to) !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (
@@ -160,6 +165,10 @@ export async function PATCH(
   const existing = existingRes.rows[0];
   if (!existing) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  }
+
+  if (session.role === "Client") {
+    return NextResponse.json({ error: "Clients cannot change task status." }, { status: 403 });
   }
 
   const body = await req.json();

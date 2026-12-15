@@ -4,6 +4,7 @@ import path from "path";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadPath } from "@/lib/uploads";
+import { clientCanAccessTask } from "@/lib/client-access";
 
 export async function GET(
   req: NextRequest,
@@ -34,10 +35,13 @@ export async function GET(
   if (!fileRow) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
+  if (!(await clientCanAccessTask(db, session, Number(fileRow.task_id)))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const isAdminOrSuper =
     session.role === "Admin" || session.role === "SuperAdmin";
-  if (!isAdminOrSuper && Number(fileRow.assigned_to) !== session.id) {
+  if (!isAdminOrSuper && session.role !== "Client" && Number(fileRow.assigned_to) !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (

@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadDirectory } from "@/lib/uploads";
+import { clientCanAccessProject } from "@/lib/client-access";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -26,6 +27,9 @@ export async function GET(req: NextRequest) {
   const proj = projRes.rows[0];
   if (!proj) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  }
+  if (!(await clientCanAccessProject(db, session, projectId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (
     session.role !== "SuperAdmin" &&

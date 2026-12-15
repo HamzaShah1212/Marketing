@@ -41,13 +41,14 @@ export async function GET() {
 
   const db = await ensureDbInitialized();
   const isSuper = session.role === "SuperAdmin";
+  const isClient = session.role === "Client";
   const res = await db.execute({
     sql: `SELECT id, name, description, instagram_url, facebook_url, youtube_url, tiktok_url,
                  start_date, end_date, organization_id, created_by, created_at
           FROM projects
-          ${isSuper ? "" : "WHERE organization_id = ?"}
+          ${isSuper ? "" : isClient ? "WHERE id IN (SELECT project_id FROM client_project_access WHERE user_id = ?)" : "WHERE organization_id = ?"}
           ORDER BY LOWER(name) ASC, id ASC`,
-    args: isSuper ? [] : [session.organization_id || 1],
+    args: isSuper ? [] : [isClient ? session.id : session.organization_id || 1],
   });
 
   const projects = res.rows.map((r) => ({

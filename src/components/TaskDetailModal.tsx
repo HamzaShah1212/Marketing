@@ -297,6 +297,11 @@ export default function TaskDetailModal({
                     </button>
                   </div>
                 </>
+              ) : currentUserRole === "Client" ? (
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">Project Task</p>
+                  <p className="text-xs text-slate-500">Share files, Drive links, and updates with your project team below.</p>
+                </div>
               ) : (
                 <>
                   <div>
@@ -493,13 +498,15 @@ export default function TaskDetailModal({
                           <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                           {l.title}
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLink(l.id)}
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {currentUserRole !== "Client" && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLink(l.id)}
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>

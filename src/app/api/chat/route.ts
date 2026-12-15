@@ -11,6 +11,9 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (session.role === "Client") {
+    return NextResponse.json({ error: "Client accounts do not have team chat access." }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const withUserId = Number(searchParams.get("withUserId") || 0);
@@ -124,6 +127,9 @@ export async function POST(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role === "Client") {
+    return NextResponse.json({ error: "Client accounts do not have team chat access." }, { status: 403 });
   }
 
   try {

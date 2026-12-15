@@ -28,6 +28,9 @@ export async function GET(req: NextRequest) {
       conditions.push("t.organization_id = ?");
       args.push(session.organization_id);
     }
+  } else if (session.role === "Client") {
+    conditions.push("t.project_id IN (SELECT project_id FROM client_project_access WHERE user_id = ?)");
+    args.push(session.id);
   } else {
     conditions.push("t.assigned_to = ?");
     args.push(session.id);

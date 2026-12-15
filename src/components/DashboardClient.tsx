@@ -92,7 +92,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     initialUser.organization_name ||
     (isSuperAdmin ? "Platform Super Admin" : "CrawlBytes");
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialUser.role === "Client" ? "tasks" : "dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [tasks, setTasks] = useState<TaskDTO[]>([]);
@@ -1010,7 +1010,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     },
     {
       id: "tasks",
-      label: isAdmin ? "Tasks" : "My Tasks",
+      label: isAdmin ? "Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Tasks",
       icon: <CheckSquare className="w-4 h-4" />,
     },
     {
@@ -1095,6 +1095,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   ];
 
   const visibleNav = navItems.filter((item) => {
+    if (initialUser.role === "Client") return item.id === "tasks" || item.id === "files";
     if (item.superAdminOnly) return isSuperAdmin;
     if (item.adminOnly) return isAdmin;
     return true;
@@ -1591,7 +1592,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             <div className="space-y-4">
               <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-bold text-slate-900">
-                  {isAdmin ? "All Tasks" : "My Assigned Tasks"}
+                  {isAdmin ? "All Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Assigned Tasks"}
                 </h2>
                 {isAdmin && (
                   <button
@@ -3161,6 +3162,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           user={editingUser}
           isSuperAdmin={isSuperAdmin}
           organizations={organizations}
+          projects={projects}
           onClose={() => {
             setAddUserOpen(false);
             setEditingUser(null);

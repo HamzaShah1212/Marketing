@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { clientCanAccessTask } from "@/lib/client-access";
 
 export async function POST(
   req: NextRequest,
@@ -32,6 +33,9 @@ export async function POST(
   if (!task) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
+  if (!(await clientCanAccessTask(db, session, taskId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   if (session.role !== "SuperAdmin") {
     if (
       session.organization_id &&
@@ -39,7 +43,7 @@ export async function POST(
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if (session.role !== "Admin" && Number(task.assigned_to) !== session.id) {
+    if (session.role !== "Admin" && session.role !== "Client" && Number(task.assigned_to) !== session.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
   }

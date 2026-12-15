@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { X, UserPlus, Edit3 } from "lucide-react";
-import type { OrganizationDTO, UserDTO } from "@/lib/types";
+import type { OrganizationDTO, ProjectDTO, UserDTO } from "@/lib/types";
 
 interface AddUserModalProps {
   user?: UserDTO | null;
   isSuperAdmin?: boolean;
   organizations?: OrganizationDTO[];
+  projects?: ProjectDTO[];
   onClose: () => void;
   onCreated: (message: string) => void;
 }
@@ -16,6 +17,7 @@ export default function AddUserModal({
   user,
   isSuperAdmin = false,
   organizations = [],
+  projects = [],
   onClose,
   onCreated,
 }: AddUserModalProps) {
@@ -24,9 +26,10 @@ export default function AddUserModal({
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin">(
+  const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin" | "Client">(
     user?.role || "Employee"
   );
+  const [projectIds, setProjectIds] = useState<number[]>(user?.project_ids || []);
   const [department, setDepartment] = useState(
     user?.department || "Operations"
   );
@@ -56,6 +59,7 @@ export default function AddUserModal({
             email,
             password: password.trim() || undefined,
             role,
+            project_ids: role === "Client" ? projectIds : undefined,
             department,
             organization_id:
               role === "SuperAdmin"
@@ -83,6 +87,7 @@ export default function AddUserModal({
           email,
           password,
           role,
+          project_ids: role === "Client" ? projectIds : undefined,
           department,
           organization_id:
             role === "SuperAdmin"
@@ -139,7 +144,10 @@ export default function AddUserModal({
               </label>
               <select
                 value={organizationId}
-                onChange={(e) => setOrganizationId(e.target.value)}
+                onChange={(e) => {
+                  setOrganizationId(e.target.value);
+                  setProjectIds([]);
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
               >
                 {organizations.map((o) => (
@@ -205,12 +213,13 @@ export default function AddUserModal({
                 value={role}
                 onChange={(e) =>
                   setRole(
-                    e.target.value as "Employee" | "Admin" | "SuperAdmin"
+                    e.target.value as "Employee" | "Admin" | "SuperAdmin" | "Client"
                   )
                 }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
               >
                 <option value="Employee">Employee (User)</option>
+                <option value="Client">Client</option>
                 <option value="Admin">Org Admin</option>
                 {isSuperAdmin && (
                   <option value="SuperAdmin">Super Admin</option>
@@ -229,6 +238,24 @@ export default function AddUserModal({
               />
             </div>
           </div>
+
+          {role === "Client" && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Client Projects *</label>
+              <select
+                multiple
+                required
+                value={projectIds.map(String)}
+                onChange={(e) => setProjectIds(Array.from(e.target.selectedOptions, (option) => Number(option.value)))}
+                className="w-full min-h-28 px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+              >
+                {projects
+                  .filter((project) => !organizationId || project.organization_id === Number(organizationId))
+                  .map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">Hold Ctrl or Cmd to select multiple projects.</p>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200">
             <button

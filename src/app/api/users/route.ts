@@ -30,6 +30,12 @@ export async function GET() {
     args: isSuper ? [] : [session.organization_id || 1],
   });
 
+  const accessRes = await db.execute("SELECT user_id, project_id FROM client_project_access");
+  const projectsByUser = new Map<number, number[]>();
+  for (const access of accessRes.rows) {
+    const owner = Number(access.user_id);
+    projectsByUser.set(owner, [...(projectsByUser.get(owner) || []), Number(access.project_id)]);
+  }
   const users = res.rows.map((r) => ({
     id: Number(r.id),
     name: String(r.name),
@@ -41,6 +47,7 @@ export async function GET() {
     organization_name: r.organization_name ? String(r.organization_name) : null,
     created_at: String(r.created_at),
     task_count: Number(r.task_count ?? 0),
+    project_ids: projectsByUser.get(Number(r.id)) || [],
   }));
 
   return NextResponse.json({ users });
@@ -66,6 +73,8 @@ export async function POST(req: NextRequest) {
     const role =
       body.role === "Admin"
         ? "Admin"
+        : body.role === "Client"
+          ? "Client"
         : body.role === "SuperAdmin" && session.role === "SuperAdmin"
           ? "SuperAdmin"
           : "Employee";
@@ -103,6 +112,32 @@ export async function POST(req: NextRequest) {
     });
 
     const newUserId = Number(result.lastInsertRowid);
+    if (role === "Client") {
+      const projectIds = Array.isArray(body.project_ids)
+        ? [...new Set(body.project_ids.map(Number).filter((id: number) => Number.isInteger(id) && id > 0))]
+        : [];
+      if (!projectIds.length) {
+        await db.execute("DELETE FROM users WHERE id = ?", [newUserId]);
+        return NextResponse.json({ error: "Select at least one project for a client." }, { status: 400 });
+      }
+      const projectRes = await db.execute({
+        sql: `SELECT id, organization_id FROM projects WHERE id IN (${projectIds.map(() => "?").join(",")})${session.role === "SuperAdmin" ? "" : " AND organization_id = ?"}`,
+        args: session.role === "SuperAdmin" ? projectIds : [...projectIds, organizationId],
+      });
+      if (projectRes.rows.length !== projectIds.length) {
+        await db.execute("DELETE FROM users WHERE id = ?", [newUserId]);
+        return NextResponse.json({ error: "One or more selected projects are unavailable." }, { status: 400 });
+      }
+      const clientOrgIds = new Set(projectRes.rows.map((project) => Number(project.organization_id)));
+      if (clientOrgIds.size !== 1) {
+        await db.execute("DELETE FROM users WHERE id = ?", [newUserId]);
+        return NextResponse.json({ error: "A client account can only be assigned projects from one organization." }, { status: 400 });
+      }
+      await db.execute("UPDATE users SET organization_id = ? WHERE id = ?", [Number(projectRes.rows[0].organization_id), newUserId]);
+      for (const projectId of projectIds) {
+        await db.execute("INSERT INTO client_project_access (user_id, project_id) VALUES (?, ?)", [newUserId, projectId]);
+      }
+    }
     await db.execute({
       sql: "INSERT INTO notifications (user_id, message, type, read_status, is_read) VALUES (?, ?, 'welcome', 'Unread', 0)",
       args: [
@@ -253,12 +288,36 @@ export async function PATCH(req: NextRequest) {
       body.role &&
       (body.role === "Admin" ||
         body.role === "Employee" ||
+        body.role === "Client" ||
         (body.role === "SuperAdmin" && session.role === "SuperAdmin"))
     ) {
       await db.execute({
         sql: "UPDATE users SET role = ? WHERE id = ?",
         args: [body.role, userId],
       });
+      if (body.role !== "Client") {
+        await db.execute("DELETE FROM client_project_access WHERE user_id = ?", [userId]);
+      }
+    }
+
+    if (body.project_ids !== undefined) {
+      if (String(targetUser.role) !== "Client" && body.role !== "Client") {
+        return NextResponse.json({ error: "Project assignments are only available for client accounts." }, { status: 400 });
+      }
+      const projectIds = Array.isArray(body.project_ids)
+        ? [...new Set(body.project_ids.map(Number).filter((id: number) => Number.isInteger(id) && id > 0))]
+        : [];
+      if (!projectIds.length) return NextResponse.json({ error: "Select at least one project for a client." }, { status: 400 });
+      const projectRes = await db.execute({
+        sql: `SELECT id, organization_id FROM projects WHERE id IN (${projectIds.map(() => "?").join(",")})${session.role === "SuperAdmin" ? "" : " AND organization_id = ?"}`,
+        args: session.role === "SuperAdmin" ? projectIds : [...projectIds, session.organization_id || 1],
+      });
+      if (projectRes.rows.length !== projectIds.length) return NextResponse.json({ error: "One or more selected projects are unavailable." }, { status: 400 });
+      const clientOrgIds = new Set(projectRes.rows.map((project) => Number(project.organization_id)));
+      if (clientOrgIds.size !== 1) return NextResponse.json({ error: "A client account can only be assigned projects from one organization." }, { status: 400 });
+      await db.execute("UPDATE users SET organization_id = ? WHERE id = ?", [Number(projectRes.rows[0].organization_id), userId]);
+      await db.execute("DELETE FROM client_project_access WHERE user_id = ?", [userId]);
+      for (const projectId of projectIds) await db.execute("INSERT INTO client_project_access (user_id, project_id) VALUES (?, ?)", [userId, projectId]);
     }
 
     return NextResponse.json({ success: true });

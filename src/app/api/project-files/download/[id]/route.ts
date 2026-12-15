@@ -3,6 +3,7 @@ import { readFile } from "fs/promises";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadPath } from "@/lib/uploads";
+import { clientCanAccessProject } from "@/lib/client-access";
 
 export async function GET(
   _req: NextRequest,
@@ -21,7 +22,7 @@ export async function GET(
 
   const db = await ensureDbInitialized();
   const res = await db.execute({
-    sql: `SELECT pr.file_name, pr.file_path, p.organization_id
+    sql: `SELECT pr.file_name, pr.file_path, p.organization_id, p.id AS project_id
           FROM project_resources pr
           JOIN projects p ON p.id = pr.project_id
           WHERE pr.id = ? LIMIT 1`,
@@ -31,6 +32,10 @@ export async function GET(
   const row = res.rows[0];
   if (!row || !row.file_path) {
     return NextResponse.json({ error: "File not found" }, { status: 404 });
+  }
+
+  if (!(await clientCanAccessProject(db, session, Number(row.project_id)))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   if (

@@ -301,6 +301,31 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+    `CREATE TABLE IF NOT EXISTS client_chat_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      organization_id INT NULL,
+      client_id INT NOT NULL,
+      sender_id INT NOT NULL,
+      message TEXT NOT NULL,
+      attachment_name VARCHAR(255),
+      attachment_path VARCHAR(500),
+      attachment_mime VARCHAR(150),
+      attachment_size INT DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (client_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS client_chat_reads (
+      user_id INT NOT NULL,
+      client_id INT NOT NULL,
+      last_read_id INT NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, client_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (client_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
     `CREATE TABLE IF NOT EXISTS attendance_logs (
       id INT AUTO_INCREMENT PRIMARY KEY,
       user_id INT NOT NULL,
@@ -623,6 +648,31 @@ async function initTursoSchemaAndSeed(
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS client_chat_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      organization_id INTEGER,
+      client_id INTEGER NOT NULL,
+      sender_id INTEGER NOT NULL,
+      message TEXT NOT NULL,
+      attachment_name TEXT,
+      attachment_path TEXT,
+      attachment_mime TEXT,
+      attachment_size INTEGER DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE,
+      FOREIGN KEY (client_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS client_chat_reads (
+      user_id INTEGER NOT NULL,
+      client_id INTEGER NOT NULL,
+      last_read_id INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (user_id, client_id),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (client_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS attendance_logs (

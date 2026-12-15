@@ -23,6 +23,7 @@ import {
   LogOut,
   Menu,
   MessageCircle,
+  MessageSquareText,
   Paperclip,
   PenTool,
   Plus,
@@ -59,6 +60,7 @@ import ProductivityView from "./ProductivityView";
 import ClientReportsView from "./ClientReportsView";
 import ClientTaskRequestsView from "./ClientTaskRequestsView";
 import ClientDashboard from "./ClientDashboard";
+import ClientChatView from "./ClientChatView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -70,6 +72,7 @@ type ActiveTab =
   | "task_requests"
   | "content_plan"
   | "chat"
+  | "client_chat"
   | "notifications"
   | "deadlines"
   | "attendance"
@@ -106,6 +109,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [chatUnread, setChatUnread] = useState(0);
+  const [clientChatUnread, setClientChatUnread] = useState(0);
   const [loading, setLoading] = useState(true);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantSending, setAssistantSending] = useState(false);
@@ -184,6 +188,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const prevNotifIdsRef = useRef<Set<number> | null>(null);
   const prevChatUnreadRef = useRef<number | null>(null);
+  const prevClientChatUnreadRef = useRef<number | null>(null);
 
   const playNotificationSound = useCallback(() => {
     if (!soundEnabled) return;
@@ -234,13 +239,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const [notifRes, chatRes] = await Promise.all([
+      const canClientChat = isAdmin || initialUser.role === "Client";
+      const [notifRes, chatRes, clientChatRes] = await Promise.all([
         fetch("/api/notifications"),
-        fetch("/api/chat"),
+        initialUser.role !== "Client" ? fetch("/api/chat") : Promise.resolve(null),
+        canClientChat ? fetch("/api/client-chat?summary=1") : Promise.resolve(null),
       ]);
       let shouldPlay = false;
       let latestNotifMsg: string | null = null;
       let hasNewChat = false;
+      let hasNewClientChat = false;
 
       if (notifRes.ok) {
         const data = await notifRes.json();
@@ -263,7 +271,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         prevNotifIdsRef.current = unreadIds;
       }
 
-      if (chatRes.ok) {
+      if (chatRes && chatRes.ok) {
         const chatData = await chatRes.json();
         const total = (chatData.people || []).reduce(
           (sum: number, p: { unread_count?: number }) =>
@@ -281,11 +289,31 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         setChatUnread(total);
       }
 
+      if (clientChatRes && clientChatRes.ok) {
+        const ccData = await clientChatRes.json();
+        const ccTotal = Number(ccData.unreadCount || 0);
+        if (
+          prevClientChatUnreadRef.current !== null &&
+          ccTotal > prevClientChatUnreadRef.current
+        ) {
+          shouldPlay = true;
+          hasNewClientChat = true;
+        }
+        prevClientChatUnreadRef.current = ccTotal;
+        setClientChatUnread(ccTotal);
+      }
+
       if (shouldPlay) {
         playNotificationSound();
         if (latestNotifMsg) {
           showToast(latestNotifMsg);
           showBrowserPopup("New Task Notification", latestNotifMsg);
+        } else if (hasNewClientChat) {
+          showToast("New message in Client Chat!");
+          showBrowserPopup(
+            "New Client Chat Message",
+            "You have a new unread message in Client Chat."
+          );
         } else if (hasNewChat) {
           showToast("New message received in Team Chat!");
           showBrowserPopup(
@@ -297,21 +325,27 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     } catch {
       // ignore polling errors
     }
-  }, [playNotificationSound, showBrowserPopup]);
+  }, [initialUser.role, isAdmin, playNotificationSound, showBrowserPopup]);
 
   const fetchAll = useCallback(async () => {
     try {
+      const canClientChat = isAdmin || initialUser.role === "Client";
       const requests: Promise<Response>[] = [
         fetch("/api/tasks"),
         fetch("/api/projects"),
         fetch("/api/notifications"),
-        fetch("/api/chat"),
+        initialUser.role !== "Client"
+          ? fetch("/api/chat")
+          : Promise.resolve(new Response(JSON.stringify({ people: [] }))),
       ];
       if (isAdmin) {
         requests.push(fetch("/api/users"));
       }
       if (isSuperAdmin) {
         requests.push(fetch("/api/organizations"));
+      }
+      if (canClientChat) {
+        requests.push(fetch("/api/client-chat?summary=1"));
       }
 
       const responses = await Promise.all(requests);
@@ -340,18 +374,29 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       }
       setChatUnread(totalChatUnread);
 
-      if (isAdmin && responses[4]) {
-        const usersData = await responses[4].json();
+      let nextIdx = 4;
+      if (isAdmin && responses[nextIdx]) {
+        const usersData = await responses[nextIdx].json();
         setUsers(usersData.users || []);
+        nextIdx++;
       }
-      if (isSuperAdmin && responses[5]) {
-        const orgData = await responses[5].json();
+      if (isSuperAdmin && responses[nextIdx]) {
+        const orgData = await responses[nextIdx].json();
         setOrganizations(orgData.organizations || []);
+        nextIdx++;
+      }
+      if (canClientChat && responses[nextIdx]) {
+        const ccData = await responses[nextIdx].json();
+        const ccUnread = Number(ccData.unreadCount || 0);
+        if (prevClientChatUnreadRef.current === null) {
+          prevClientChatUnreadRef.current = ccUnread;
+        }
+        setClientChatUnread(ccUnread);
       }
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, isSuperAdmin]);
+  }, [initialUser.role, isAdmin, isSuperAdmin]);
 
   useEffect(() => {
     fetchAll();
@@ -1035,6 +1080,13 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       badge: chatUnread,
     },
     {
+      id: "client_chat",
+      label: initialUser.role === "Client" ? "Admin Support Chat" : "Client Chat",
+      icon: <MessageSquareText className="w-4 h-4" />,
+      badge: clientChatUnread,
+      adminOnly: initialUser.role !== "Client",
+    },
+    {
       id: "notifications",
       label: "Notifications",
       icon: <Bell className="w-4 h-4" />,
@@ -1105,7 +1157,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   ];
 
   const visibleNav = navItems.filter((item) => {
-    if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "project_files" || item.id === "tasks";
+    if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "client_chat" || item.id === "project_files" || item.id === "tasks";
     if (item.superAdminOnly) return isSuperAdmin;
     if (item.adminOnly) return isAdmin;
     return true;
@@ -2036,6 +2088,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             <TeamChatView
               currentUser={initialUser}
               onUnreadChange={setChatUnread}
+            />
+          )}
+
+          {/* ==================== CLIENT CHAT (ADMINS ONLY) ==================== */}
+          {activeTab === "client_chat" && (isAdmin || initialUser.role === "Client") && (
+            <ClientChatView
+              currentUser={initialUser}
+              onUnreadChange={setClientChatUnread}
             />
           )}
 

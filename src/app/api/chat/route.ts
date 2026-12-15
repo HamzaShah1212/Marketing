@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
           WHERE cm.sender_id = u.id AND cm.receiver_id = ? AND cm.is_read = 0
         ) AS unread_count
       FROM users u
-      WHERE u.id != ? AND u.status = 'Active'
+      WHERE u.id != ? AND u.status = 'Active' AND u.role != 'Client'
       ${isSuper ? "" : "AND u.organization_id = ?"}
       ORDER BY last_message_at DESC, u.name ASC
     `,

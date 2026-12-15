@@ -58,6 +58,7 @@ export default function ProjectFilesView({
   onNotify: (msg: string) => void;
 }) {
   const isAdmin = userRole === "Admin" || userRole === "SuperAdmin";
+  const isClient = userRole === "Client";
 
   const [selectedProjectId, setSelectedProjectId] = useState<number>(
     projects[0]?.id || 0
@@ -208,11 +209,12 @@ export default function ProjectFilesView({
         <div>
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <FolderOpen className="w-5 h-5 text-[#0263b7]" />
-            Project Files, Scope & Brand Hub
+            {isClient ? "Client File Sharing" : "Project Files, Scope & Brand Hub"}
           </h2>
           <p className="text-xs text-slate-500">
-            All Google Drive links, uploaded files, project scope, and brand
-            colors organized per project.
+            {isClient
+              ? "Share project Drive links and upload reference images or documents."
+              : "All Google Drive links, uploaded files, project scope, and brand colors organized per project."}
           </p>
         </div>
 
@@ -233,20 +235,20 @@ export default function ProjectFilesView({
               ))}
             </select>
           </div>
-          {isAdmin && (
+          {(isAdmin || isClient) && (
             <button
               onClick={() => setAddModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Add Link / File
+              {isClient ? "Share Link / File" : "Add Link / File"}
             </button>
           )}
         </div>
       </div>
 
       {/* 4 Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {!isClient && <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#0263b7] flex items-center justify-center shrink-0">
             <HardDrive className="w-5 h-5" />
@@ -317,16 +319,16 @@ export default function ProjectFilesView({
             </p>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Sub-tabs */}
       <div className="bg-white rounded-xl border border-slate-200 px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-4">
-          {[
+          {(isClient ? [{ id: "links", label: "Shared Files & Links" }] : [
             { id: "links", label: "All Drive & Resource Links" },
             { id: "scope", label: "Project Scope & Tech" },
             { id: "brand", label: "Brand & Color Scheme" },
-          ].map((t) => (
+          ]).map((t) => (
             <button
               key={t.id}
               onClick={() => setSubTab(t.id as "links" | "scope" | "brand")}
@@ -359,7 +361,7 @@ export default function ProjectFilesView({
       {subTab === "links" && (
         <div className="space-y-4">
           {/* Primary Project Hubs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {!isClient && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               {
                 label: "Main Google Drive",
@@ -415,7 +417,7 @@ export default function ProjectFilesView({
                 )}
               </div>
             ))}
-          </div>
+          </div>}
 
           {/* Categorized Project Links & Files */}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -668,9 +670,10 @@ export default function ProjectFilesView({
                 </label>
                 <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-lg p-3 cursor-pointer text-xs text-slate-600 hover:border-[#0263b7]">
                   <Upload className="w-4 h-4 text-[#0263b7]" />
-                  <span>{resFile ? resFile.name : "Choose file to upload"}</span>
+                <span>{resFile ? resFile.name : "Choose file to upload"}</span>
                   <input
                     type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp,application/pdf"
                     className="hidden"
                     onChange={(e) => setResFile(e.target.files?.[0] || null)}
                   />

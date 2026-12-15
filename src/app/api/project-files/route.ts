@@ -97,7 +97,7 @@ export async function GET(req: NextRequest) {
     created_at: String(r.created_at),
   }));
 
-  return NextResponse.json({ meta, resources });
+  return NextResponse.json({ meta: session.role === "Client" ? null : meta, resources });
 }
 
 export async function POST(req: NextRequest) {
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+  if (session.role !== "Admin" && session.role !== "SuperAdmin" && session.role !== "Client") {
     return NextResponse.json(
       { error: "Only Admins can add or modify project files." },
       { status: 403 }
@@ -130,6 +130,26 @@ export async function POST(req: NextRequest) {
           { error: "Project and title are required." },
           { status: 400 }
         );
+      }
+      if ((!file || file.size === 0) && !url) {
+        return NextResponse.json({ error: "Add a Drive link or choose a file to share." }, { status: 400 });
+      }
+      if (url) {
+        try {
+          const parsedUrl = new URL(url);
+          if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") throw new Error("Invalid protocol");
+        } catch {
+          return NextResponse.json({ error: "Enter a valid HTTP or HTTPS link." }, { status: 400 });
+        }
+      }
+      if (!(await clientCanAccessProject(db, session, projectId))) {
+        return NextResponse.json({ error: "You do not have access to this project." }, { status: 403 });
+      }
+      if (session.role === "Client" && file && file.size > 20 * 1024 * 1024) {
+        return NextResponse.json({ error: "Client uploads must be 20 MB or smaller." }, { status: 400 });
+      }
+      if (session.role === "Client" && file && !new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"]).has(file.type)) {
+        return NextResponse.json({ error: "Upload a PNG, JPEG, GIF, WebP, or PDF file." }, { status: 400 });
       }
 
       if (session.role !== "SuperAdmin") {
@@ -270,6 +290,15 @@ export async function POST(req: NextRequest) {
         { error: "Project, title, and URL are required." },
         { status: 400 }
       );
+    }
+    try {
+      const parsedUrl = new URL(url);
+      if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") throw new Error("Invalid protocol");
+    } catch {
+      return NextResponse.json({ error: "Enter a valid HTTP or HTTPS link." }, { status: 400 });
+    }
+    if (!(await clientCanAccessProject(db, session, projectId))) {
+      return NextResponse.json({ error: "You do not have access to this project." }, { status: 403 });
     }
     if (session.role !== "SuperAdmin") {
       const pCheck = await db.execute({

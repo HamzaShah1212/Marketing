@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
+  ClipboardList,
   Edit3,
   Eye,
   FileImage,
@@ -56,6 +57,7 @@ import ProjectFilesView from "./ProjectFilesView";
 import ContentPlanView from "./ContentPlanView";
 import ProductivityView from "./ProductivityView";
 import ClientReportsView from "./ClientReportsView";
+import ClientTaskRequestsView from "./ClientTaskRequestsView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -64,6 +66,7 @@ interface DashboardClientProps {
 type ActiveTab =
   | "dashboard"
   | "tasks"
+  | "task_requests"
   | "content_plan"
   | "chat"
   | "notifications"
@@ -92,7 +95,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     initialUser.organization_name ||
     (isSuperAdmin ? "Platform Super Admin" : "CrawlBytes");
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>(initialUser.role === "Client" ? "tasks" : "dashboard");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialUser.role === "Client" ? "task_requests" : "dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [tasks, setTasks] = useState<TaskDTO[]>([]);
@@ -1014,6 +1017,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       icon: <CheckSquare className="w-4 h-4" />,
     },
     {
+      id: "task_requests",
+      label: isAdmin ? "Client Task Requests" : "Request a Task",
+      icon: <ClipboardList className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
       id: "content_plan",
       label: "Content Plan",
       icon: <PenTool className="w-4 h-4" />,
@@ -1095,7 +1104,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   ];
 
   const visibleNav = navItems.filter((item) => {
-    if (initialUser.role === "Client") return item.id === "tasks" || item.id === "files";
+    if (initialUser.role === "Client") return item.id === "task_requests" || item.id === "project_files" || item.id === "tasks";
     if (item.superAdminOnly) return isSuperAdmin;
     if (item.adminOnly) return isAdmin;
     return true;
@@ -2378,6 +2387,15 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           )}
           {activeTab === "client_reports" && isAdmin && (
             <ClientReportsView projects={projects} />
+          )}
+
+          {activeTab === "task_requests" && (isAdmin || initialUser.role === "Client") && (
+            <ClientTaskRequestsView
+              projects={projects}
+              users={users}
+              userRole={initialUser.role}
+              onNotify={showToast}
+            />
           )}
 
           {/* ==================== PROJECT FILES TAB ==================== */}

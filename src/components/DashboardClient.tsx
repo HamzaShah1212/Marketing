@@ -58,6 +58,7 @@ import ContentPlanView from "./ContentPlanView";
 import ProductivityView from "./ProductivityView";
 import ClientReportsView from "./ClientReportsView";
 import ClientTaskRequestsView from "./ClientTaskRequestsView";
+import ClientDashboard from "./ClientDashboard";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -95,7 +96,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     initialUser.organization_name ||
     (isSuperAdmin ? "Platform Super Admin" : "CrawlBytes");
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>(initialUser.role === "Client" ? "task_requests" : "dashboard");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("dashboard");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [tasks, setTasks] = useState<TaskDTO[]>([]);
@@ -1104,7 +1105,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   ];
 
   const visibleNav = navItems.filter((item) => {
-    if (initialUser.role === "Client") return item.id === "task_requests" || item.id === "project_files" || item.id === "tasks";
+    if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "project_files" || item.id === "tasks";
     if (item.superAdminOnly) return isSuperAdmin;
     if (item.adminOnly) return isAdmin;
     return true;
@@ -1318,7 +1319,19 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto space-y-5">
           {/* ==================== DASHBOARD TAB ==================== */}
-          {activeTab === "dashboard" && (
+          {activeTab === "dashboard" && initialUser.role === "Client" && (
+            <ClientDashboard
+              clientName={initialUser.name}
+              organizationName={currentOrgName}
+              logoUrl={currentOrgLogo}
+              projects={projects}
+              tasks={tasks}
+              onNavigate={setActiveTab}
+              onOpenTask={setDetailTaskId}
+            />
+          )}
+
+          {activeTab === "dashboard" && initialUser.role !== "Client" && (
             <>
               {/* Blue Banner */}
               <div className="rounded-xl bg-gradient-to-r from-[#0277bd] to-[#0099e5] text-white px-6 py-5 shadow-xs flex flex-col items-center justify-center text-center">

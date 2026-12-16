@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   BarChart3,
+  Banknote,
   Bot,
   Building2,
   Activity,
@@ -68,6 +69,7 @@ import ProjectScopeView from "./ProjectScopeView";
 import ClientManagementView from "./ClientManagementView";
 import ClientStatusTasksModal from "./ClientStatusTasksModal";
 import MyTodoView from "./MyTodoView";
+import BudgetTrackerView from "./BudgetTrackerView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -94,7 +96,8 @@ type ActiveTab =
   | "client_management"
   | "users"
   | "organizations"
-  | "my_todo";
+  | "my_todo"
+  | "budget_tracker";
 
 interface AssistantMessage {
   id: string;
@@ -1067,6 +1070,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     adminOnly?: boolean;
     superAdminOnly?: boolean;
     socialManagerAllowed?: boolean;
+    budgetTrackerAllowed?: boolean;
   }[] = [
     {
       id: "dashboard",
@@ -1188,9 +1192,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       label: "My Todo",
       icon: <ListTodo className="w-4 h-4" />,
     },
+    {
+      id: "budget_tracker",
+      label: "Budget Tracker",
+      icon: <Banknote className="w-4 h-4" />,
+      budgetTrackerAllowed: true,
+    },
   ];
 
   const visibleNav = navItems.filter((item) => {
+    if (item.budgetTrackerAllowed) return isAdmin || initialUser.role === "Performance Marketer" || initialUser.role === "Client";
     if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "client_chat" || item.id === "project_files" || item.id === "tasks" || item.id === "my_todo";
     if (item.superAdminOnly) return isSuperAdmin;
     if (item.socialManagerAllowed && initialUser.role === "Social Media Manager") return true;
@@ -2969,6 +2980,10 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           )}
 
           {activeTab === "my_todo" && <MyTodoView />}
+
+          {activeTab === "budget_tracker" && (isAdmin || initialUser.role === "Performance Marketer" || initialUser.role === "Client") && (
+            <BudgetTrackerView canManage={isAdmin || initialUser.role === "Performance Marketer"} />
+          )}
 
           {/* ==================== USER MANAGEMENT TAB (screenshot 5) ==================== */}
           {activeTab === "users" && isAdmin && (

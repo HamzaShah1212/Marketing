@@ -1921,7 +1921,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                 <PriorityBadge priority={t.priority} />
                               </td>
                               <td className="px-4 py-3">
-                                {isAdmin ? (
+                                {isAdmin || initialUser.role === "Client" ? (
                                   <StatusBadge status={t.status} />
                                 ) : (
                                   <select

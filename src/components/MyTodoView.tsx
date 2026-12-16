@@ -1,0 +1,244 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, ListTodo, Plus, Trash2 } from "lucide-react";
+
+interface TodoItem {
+  id: number;
+  title: string;
+  due_date: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+type TodoFilter = "All" | "Today" | "Upcoming" | "Done";
+
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function displayDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-PK", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(date);
+}
+
+export default function MyTodoView() {
+  const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [title, setTitle] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [filter, setFilter] = useState<TodoFilter>("All");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const today = localDateKey();
+
+  const loadTodos = useCallback(async () => {
+    try {
+      const response = await fetch("/api/personal-todos");
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load todos.");
+      setTodos(data.todos || []);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load todos.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTodos();
+  }, [loadTodos]);
+
+  const counts = useMemo(() => ({
+    All: todos.length,
+    Today: todos.filter((todo) => !todo.completed_at && todo.due_date === today).length,
+    Upcoming: todos.filter((todo) => !todo.completed_at && todo.due_date && todo.due_date > today).length,
+    Done: todos.filter((todo) => Boolean(todo.completed_at)).length,
+  }), [todos, today]);
+
+  const visibleTodos = useMemo(() => todos.filter((todo) => {
+    if (filter === "Done") return Boolean(todo.completed_at);
+    if (filter === "Today") return !todo.completed_at && todo.due_date === today;
+    if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
+    return true;
+  }), [todos, filter, today]);
+
+  const groups = useMemo(() => {
+    const grouped = new Map<string, TodoItem[]>();
+    for (const todo of visibleTodos) {
+      let key: string;
+      if (filter === "Done") key = "Completed";
+      else if (!todo.due_date) key = "No due date";
+      else if (!todo.completed_at && todo.due_date < today) key = `Overdue · ${todo.due_date}`;
+      else key = todo.due_date;
+      grouped.set(key, [...(grouped.get(key) || []), todo]);
+    }
+    return [...grouped.entries()].sort(([a], [b]) => {
+      if (a === "Completed") return 1;
+      if (b === "Completed") return -1;
+      if (a === "No due date") return 1;
+      if (b === "No due date") return -1;
+      return a.localeCompare(b);
+    });
+  }, [visibleTodos, filter, today]);
+
+  async function addTodo(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch("/api/personal-todos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim(), due_date: dueDate || null }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not add todo.");
+      setTitle("");
+      setDueDate("");
+      await loadTodos();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not add todo.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleTodo(todo: TodoItem) {
+    setError("");
+    try {
+      const response = await fetch("/api/personal-todos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: todo.id, completed: !todo.completed_at }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update todo.");
+      await loadTodos();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update todo.");
+    }
+  }
+
+  async function deleteTodo(id: number) {
+    setError("");
+    try {
+      const response = await fetch(`/api/personal-todos?id=${id}`, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not delete todo.");
+      setTodos((current) => current.filter((todo) => todo.id !== id));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete todo.");
+    }
+  }
+
+  const filterItems: TodoFilter[] = ["All", "Today", "Upcoming", "Done"];
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-5">
+      <header className="rounded-2xl bg-gradient-to-r from-[#075985] via-[#0369a1] to-[#0284c7] px-6 py-6 text-white shadow-sm sm:px-8">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-white/15 p-2.5"><ListTodo className="h-6 w-6" /></div>
+          <div>
+            <h1 className="text-2xl font-bold">My Todo</h1>
+            <p className="mt-1 text-sm text-sky-100">Your personal checklist, organized by due date.</p>
+          </div>
+        </div>
+      </header>
+
+      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <form onSubmit={addTodo} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px_auto]">
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            maxLength={500}
+            required
+            aria-label="Todo description"
+            placeholder="What do you need to do?"
+            className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+          />
+          <label className="relative">
+            <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+              aria-label="Todo due date"
+              className="w-full rounded-xl border border-slate-300 py-3 pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+            />
+          </label>
+          <button type="submit" disabled={saving || !title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0871bd] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#055b98] disabled:cursor-not-allowed disabled:opacity-50">
+            <Plus className="h-4 w-4" />{saving ? "Adding..." : "Add Todo"}
+          </button>
+        </form>
+      </section>
+
+      <div className="flex flex-wrap gap-2">
+        {filterItems.map((item) => (
+          <button key={item} type="button" onClick={() => setFilter(item)} aria-pressed={filter === item} className={`rounded-full border px-4 py-2 text-xs font-semibold transition ${filter === item ? "border-sky-700 bg-sky-700 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-sky-200 hover:bg-sky-50"}`}>
+            {item} <span className={filter === item ? "text-sky-100" : "text-slate-400"}>({counts[item]})</span>
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center text-sm text-slate-500">Loading your todos...</div>
+      ) : groups.length ? (
+        <div className="space-y-4">
+          {groups.map(([group, items]) => {
+            const dateGroup = /^\d{4}-\d{2}-\d{2}$/.test(group);
+            const isOverdue = group.startsWith("Overdue");
+            return (
+              <section key={group} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <header className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-5 py-3">
+                  <h2 className={`flex items-center gap-2 text-sm font-bold ${isOverdue ? "text-rose-700" : "text-slate-800"}`}>
+                    {group === "Completed" ? <CheckCheck className="h-4 w-4 text-emerald-600" /> : <CalendarDays className="h-4 w-4 text-sky-700" />}
+                    {dateGroup ? displayDate(group) : isOverdue ? `Overdue · ${displayDate(group.slice(-10))}` : group}
+                  </h2>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500">{items.length}</span>
+                </header>
+                <ul className="divide-y divide-slate-100">
+                  {items.map((todo) => {
+                    const done = Boolean(todo.completed_at);
+                    return (
+                      <li key={todo.id} className="group flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50/70">
+                        <button type="button" aria-label={done ? "Mark todo as not done" : "Mark todo as done"} onClick={() => void toggleTodo(todo)} className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${done ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-300 text-transparent hover:border-sky-500"}`}>
+                          {done ? <Check className="h-3.5 w-3.5" /> : <Circle className="h-2 w-2 fill-current" />}
+                        </button>
+                        <div className="min-w-0 flex-1">
+                          <p className={`break-words text-sm font-medium ${done ? "text-slate-400 line-through" : "text-slate-800"}`}>{todo.title}</p>
+                          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
+                            <AlarmClock className="h-3 w-3" />
+                            {todo.due_date ? `Due ${displayDate(todo.due_date)}` : `Added ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(todo.created_at.replace(" ", "T")))}`}
+                          </p>
+                        </div>
+                        <button type="button" aria-label="Delete todo" onClick={() => void deleteTodo(todo.id)} className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center shadow-sm">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-700"><ListTodo className="h-6 w-6" /></div>
+          <h2 className="mt-3 font-semibold text-slate-800">{filter === "All" ? "Your todo list is clear" : `No ${filter.toLowerCase()} todos`}</h2>
+          <p className="mt-1 text-sm text-slate-500">{filter === "All" ? "Add a todo above and choose a due date to keep your day organized." : "Try another filter or add a new todo above."}</p>
+        </div>
+      )}
+    </div>
+  );
+}

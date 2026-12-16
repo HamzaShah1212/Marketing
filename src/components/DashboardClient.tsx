@@ -20,6 +20,7 @@ import {
   FolderKanban,
   FolderOpen,
   LayoutDashboard,
+  ListTodo,
   LogOut,
   Menu,
   MessageCircle,
@@ -66,6 +67,7 @@ import ClientChatView from "./ClientChatView";
 import ProjectScopeView from "./ProjectScopeView";
 import ClientManagementView from "./ClientManagementView";
 import ClientStatusTasksModal from "./ClientStatusTasksModal";
+import MyTodoView from "./MyTodoView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -91,7 +93,8 @@ type ActiveTab =
   | "project_scope"
   | "client_management"
   | "users"
-  | "organizations";
+  | "organizations"
+  | "my_todo";
 
 interface AssistantMessage {
   id: string;
@@ -1179,10 +1182,15 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       icon: <Building2 className="w-4 h-4" />,
       superAdminOnly: true,
     },
+    {
+      id: "my_todo",
+      label: "My Todo",
+      icon: <ListTodo className="w-4 h-4" />,
+    },
   ];
 
   const visibleNav = navItems.filter((item) => {
-    if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "client_chat" || item.id === "project_files" || item.id === "tasks";
+    if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "client_chat" || item.id === "project_files" || item.id === "tasks" || item.id === "my_todo";
     if (item.superAdminOnly) return isSuperAdmin;
     if (item.socialManagerAllowed && initialUser.role === "Social Media Manager") return true;
     if (item.adminOnly) return isAdmin;
@@ -2943,6 +2951,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               }}
             />
           )}
+
+          {activeTab === "my_todo" && <MyTodoView />}
 
           {/* ==================== USER MANAGEMENT TAB (screenshot 5) ==================== */}
           {activeTab === "users" && isAdmin && (

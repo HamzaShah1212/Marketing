@@ -65,7 +65,7 @@ import ClientDashboard from "./ClientDashboard";
 import ClientChatView from "./ClientChatView";
 import ProjectScopeView from "./ProjectScopeView";
 import ClientManagementView from "./ClientManagementView";
-import ClientLoginOverviewModal from "./ClientLoginOverviewModal";
+import ClientStatusTasksModal from "./ClientStatusTasksModal";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -119,7 +119,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [chatUnread, setChatUnread] = useState(0);
   const [clientChatUnread, setClientChatUnread] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [clientOverviewOpen, setClientOverviewOpen] = useState(false);
+  const [clientTaskStatusModal, setClientTaskStatusModal] = useState<TaskStatus | "All" | null>(null);
   const [assistantInput, setAssistantInput] = useState("");
   const [assistantSending, setAssistantSending] = useState(false);
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>([
@@ -410,12 +410,6 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   useEffect(() => {
     fetchAll();
   }, [fetchAll]);
-
-  useEffect(() => {
-    if (initialUser.role === "Client" && !loading) {
-      setClientOverviewOpen(true);
-    }
-  }, [initialUser.role, loading]);
 
   useEffect(() => {
     if (!isAdmin || activeTab !== "currently_working") return;
@@ -1412,6 +1406,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               tasks={tasks}
               onNavigate={setActiveTab}
               onOpenTask={setDetailTaskId}
+              onOpenStatusTasks={setClientTaskStatusModal}
             />
           )}
 
@@ -3276,14 +3271,17 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       </div>
 
       {/* Modals */}
-      {clientOverviewOpen && initialUser.role === "Client" && (
-        <ClientLoginOverviewModal
-          clientName={initialUser.name}
+      {clientTaskStatusModal && initialUser.role === "Client" && (
+        <ClientStatusTasksModal
+          status={clientTaskStatusModal}
           tasks={tasks}
-          projects={projects}
-          onClose={() => setClientOverviewOpen(false)}
-          onViewTasks={() => {
-            setClientOverviewOpen(false);
+          onClose={() => setClientTaskStatusModal(null)}
+          onOpenTask={(taskId) => setDetailTaskId(taskId)}
+          onOpenTasks={() => {
+            setStatusFilter(clientTaskStatusModal === "All" ? "All" : clientTaskStatusModal);
+            setQuickFilter("all");
+            setProjectFilter("All");
+            setClientTaskStatusModal(null);
             setActiveTab("tasks");
           }}
         />

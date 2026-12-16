@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, CheckCircle2, Clock3, FileImage, FolderKanban, ListTodo, PauseCircle, Plus, Send } from "lucide-react";
-import type { ProjectDTO, TaskDTO } from "@/lib/types";
+import type { ProjectDTO, TaskDTO, TaskStatus } from "@/lib/types";
 import { StatusBadge } from "./badges";
 
 export default function ClientDashboard({
@@ -13,6 +13,7 @@ export default function ClientDashboard({
   tasks,
   onNavigate,
   onOpenTask,
+  onOpenStatusTasks,
 }: {
   clientName: string;
   organizationName: string;
@@ -21,6 +22,7 @@ export default function ClientDashboard({
   tasks: TaskDTO[];
   onNavigate: (tab: "tasks" | "task_requests" | "project_files") => void;
   onOpenTask: (taskId: number) => void;
+  onOpenStatusTasks: (status: TaskStatus | "All") => void;
 }) {
   const [openRequests, setOpenRequests] = useState(0);
   const stats = useMemo(() => ({
@@ -44,12 +46,12 @@ export default function ClientDashboard({
   }, []);
 
   const statusCards = [
-    { label: "Pending", count: stats.pending, note: "Waiting to start", color: "border-l-amber-400", icon: <Clock3 className="h-4 w-4 text-amber-500" /> },
-    { label: "In Progress", count: stats.inProgress, note: "Currently active", color: "border-l-blue-500", icon: <ListTodo className="h-4 w-4 text-blue-500" /> },
-    { label: "Completed", count: stats.completed, note: "Awaiting team review", color: "border-l-violet-500", icon: <CheckCircle2 className="h-4 w-4 text-violet-500" /> },
-    { label: "Approved", count: stats.approved, note: "Finished tasks", color: "border-l-emerald-500", icon: <CheckCircle2 className="h-4 w-4 text-emerald-500" /> },
-    { label: "Paused", count: stats.paused, note: "Temporarily paused", color: "border-l-orange-400", icon: <PauseCircle className="h-4 w-4 text-orange-500" /> },
-    { label: "Total Tasks", count: stats.total, note: "Across your projects", color: "border-l-sky-500", icon: <FolderKanban className="h-4 w-4 text-sky-500" /> },
+    { label: "Pending", status: "Pending" as const, count: stats.pending, note: "Waiting to start", color: "border-l-amber-400", icon: <Clock3 className="h-4 w-4 text-amber-500" /> },
+    { label: "In Progress", status: "In Progress" as const, count: stats.inProgress, note: "Currently active", color: "border-l-blue-500", icon: <ListTodo className="h-4 w-4 text-blue-500" /> },
+    { label: "Completed", status: "Completed" as const, count: stats.completed, note: "Awaiting team review", color: "border-l-violet-500", icon: <CheckCircle2 className="h-4 w-4 text-violet-500" /> },
+    { label: "Approved", status: "Approved" as const, count: stats.approved, note: "Finished tasks", color: "border-l-emerald-500", icon: <CheckCircle2 className="h-4 w-4 text-emerald-500" /> },
+    { label: "Paused", status: "Paused" as const, count: stats.paused, note: "Temporarily paused", color: "border-l-orange-400", icon: <PauseCircle className="h-4 w-4 text-orange-500" /> },
+    { label: "Total Tasks", status: "All" as const, count: stats.total, note: "Across your projects", color: "border-l-sky-500", icon: <FolderKanban className="h-4 w-4 text-sky-500" /> },
   ];
 
   const statusRows = [
@@ -84,7 +86,7 @@ export default function ClientDashboard({
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {statusCards.map((card) => (
-          <button key={card.label} onClick={() => onNavigate("tasks")} className={`rounded-xl border border-slate-200 border-l-4 ${card.color} bg-white p-4 text-left transition hover:shadow-sm`}>
+          <button key={card.label} onClick={() => onOpenStatusTasks(card.status)} className={`rounded-xl border border-slate-200 border-l-4 ${card.color} bg-white p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md`}>
             <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500"><span>{card.label}</span>{card.icon}</div>
             <p className="mt-2 text-2xl font-bold text-slate-900">{card.count}</p>
             <p className="mt-1 text-[11px] text-slate-400">{card.note}</p>

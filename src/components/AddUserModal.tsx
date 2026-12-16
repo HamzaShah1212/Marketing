@@ -26,7 +26,7 @@ export default function AddUserModal({
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin" | "Client">(
+  const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin" | "Client" | "Performance Marketer" | "Social Media Manager">(
     user?.role || "Employee"
   );
   const [projectIds, setProjectIds] = useState<number[]>(user?.project_ids || []);
@@ -213,13 +213,15 @@ export default function AddUserModal({
                 value={role}
                 onChange={(e) =>
                   setRole(
-                    e.target.value as "Employee" | "Admin" | "SuperAdmin" | "Client"
+                    e.target.value as "Employee" | "Admin" | "SuperAdmin" | "Client" | "Performance Marketer" | "Social Media Manager"
                   )
                 }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
               >
                 <option value="Employee">Employee (User)</option>
                 <option value="Client">Client</option>
+                <option value="Performance Marketer">Performance Marketer</option>
+                <option value="Social Media Manager">Social Media Manager</option>
                 <option value="Admin">Org Admin</option>
                 {isSuperAdmin && (
                   <option value="SuperAdmin">Super Admin</option>

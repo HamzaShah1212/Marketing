@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { clientCanAccessTask } from "@/lib/client-access";
+import { isTaskManagerRole } from "@/lib/types";
 
 export async function GET(
   _req: NextRequest,
@@ -46,13 +47,13 @@ export async function GET(
   }
 
   const isAdminOrSuper =
-    session.role === "Admin" || session.role === "SuperAdmin";
+    isTaskManagerRole(session.role);
 
   if (!isAdminOrSuper && session.role !== "Client" && Number(task.assigned_to) !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (
-    session.role === "Admin" &&
+    session.role !== "SuperAdmin" && isTaskManagerRole(session.role) &&
     session.organization_id &&
     task.organization_id &&
     Number(task.organization_id) !== session.organization_id
@@ -166,6 +167,14 @@ export async function PATCH(
   if (!existing) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
+  if (
+    session.role !== "SuperAdmin" &&
+    isTaskManagerRole(session.role) &&
+    session.organization_id &&
+    Number(existing.organization_id) !== session.organization_id
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   if (session.role === "Client") {
     return NextResponse.json({ error: "Clients cannot change task status." }, { status: 403 });
@@ -174,7 +183,7 @@ export async function PATCH(
   const body = await req.json();
 
   // Normal User (Employee) can only update status on their own assigned task
-  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+  if (!isTaskManagerRole(session.role)) {
     if (Number(existing.assigned_to) !== session.id) {
       return NextResponse.json(
         { error: "You can only update your own tasks." },
@@ -204,7 +213,7 @@ export async function PATCH(
 
     // Notify Admins when an employee updates status
     const adminsRes = await db.execute(
-      "SELECT id FROM users WHERE role = 'Admin' AND status = 'Active'"
+      "SELECT id FROM users WHERE role IN ('Admin', 'SuperAdmin', 'Performance Marketer', 'Social Media Manager') AND status = 'Active'"
     );
     const msg =
       nextStatus === "Completed"
@@ -319,7 +328,7 @@ export async function PATCH(
       );
     }
     if (
-      session.role === "Admin" &&
+      session.role !== "SuperAdmin" && isTaskManagerRole(session.role) &&
       session.organization_id &&
       Number(targetUser.organization_id) !== session.organization_id
     ) {

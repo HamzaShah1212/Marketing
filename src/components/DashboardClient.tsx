@@ -47,6 +47,7 @@ import type {
   TaskStatus,
   UserDTO,
 } from "@/lib/types";
+import { isTaskManagerRole } from "@/lib/types";
 import { PriorityBadge, StatusBadge } from "./badges";
 import TaskFormModal from "./TaskFormModal";
 import TaskDetailModal from "./TaskDetailModal";
@@ -95,6 +96,7 @@ interface AssistantMessage {
 export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const isSuperAdmin = initialUser.role === "SuperAdmin";
   const isAdmin = initialUser.role === "Admin" || isSuperAdmin;
+  const canManageTasks = isTaskManagerRole(initialUser.role);
   const orgLabel =
     initialUser.organization_name ||
     (isSuperAdmin ? "Platform Super Admin" : "CrawlBytes");
@@ -338,7 +340,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           ? fetch("/api/chat")
           : Promise.resolve(new Response(JSON.stringify({ people: [] }))),
       ];
-      if (isAdmin) {
+      if (canManageTasks) {
         requests.push(fetch("/api/users"));
       }
       if (isSuperAdmin) {
@@ -375,7 +377,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       setChatUnread(totalChatUnread);
 
       let nextIdx = 4;
-      if (isAdmin && responses[nextIdx]) {
+      if (canManageTasks && responses[nextIdx]) {
         const usersData = await responses[nextIdx].json();
         setUsers(usersData.users || []);
         nextIdx++;
@@ -396,7 +398,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     } finally {
       setLoading(false);
     }
-  }, [initialUser.role, isAdmin, isSuperAdmin]);
+  }, [initialUser.role, isAdmin, isSuperAdmin, canManageTasks]);
 
   useEffect(() => {
     fetchAll();
@@ -1059,7 +1061,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     },
     {
       id: "tasks",
-      label: isAdmin ? "Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Tasks",
+      label: canManageTasks ? "Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Tasks",
       icon: <CheckSquare className="w-4 h-4" />,
     },
     {
@@ -1666,9 +1668,9 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             <div className="space-y-4">
               <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-bold text-slate-900">
-                  {isAdmin ? "All Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Assigned Tasks"}
+                  {canManageTasks ? "All Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Assigned Tasks"}
                 </h2>
-                {isAdmin && (
+                {canManageTasks && (
                   <button
                     onClick={() => {
                       setEditingTask(null);
@@ -1713,7 +1715,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     ))}
                   </select>
 
-                  {isAdmin && (
+                  {canManageTasks && (
                     <select
                       value={assigneeFilter}
                       onChange={(e) => setAssigneeFilter(e.target.value)}
@@ -3218,7 +3220,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       </div>
 
       {/* Modals */}
-      {taskModalOpen && isAdmin && (
+      {taskModalOpen && canManageTasks && (
         <TaskFormModal
           task={editingTask}
           projects={projects}

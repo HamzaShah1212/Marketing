@@ -8,7 +8,7 @@ export async function GET() {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+  if (session.role !== "Admin" && session.role !== "SuperAdmin" && session.role !== "Performance Marketer" && session.role !== "Social Media Manager") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -50,6 +50,10 @@ export async function GET() {
     project_ids: projectsByUser.get(Number(r.id)) || [],
   }));
 
+  if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+    return NextResponse.json({ users: users.map(({ id, name, role, status, department, organization_id }) => ({ id, name, role, status, department, organization_id })) });
+  }
+
   return NextResponse.json({ users });
 }
 
@@ -71,7 +75,9 @@ export async function POST(req: NextRequest) {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const role =
-      body.role === "Admin"
+      body.role === "Performance Marketer" || body.role === "Social Media Manager"
+        ? body.role
+        : body.role === "Admin"
         ? "Admin"
         : body.role === "Client"
           ? "Client"
@@ -287,6 +293,8 @@ export async function PATCH(req: NextRequest) {
     if (
       body.role &&
       (body.role === "Admin" ||
+        body.role === "Performance Marketer" ||
+        body.role === "Social Media Manager" ||
         body.role === "Employee" ||
         body.role === "Client" ||
         (body.role === "SuperAdmin" && session.role === "SuperAdmin"))

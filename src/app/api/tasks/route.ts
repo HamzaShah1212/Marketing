@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
+import { isTaskManagerRole } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
       conditions.push("t.organization_id = ?");
       args.push(Number(orgIdParam));
     }
-  } else if (session.role === "Admin") {
+  } else if (session.role === "Admin" || session.role === "Performance Marketer" || session.role === "Social Media Manager") {
     if (session.organization_id) {
       conditions.push("t.organization_id = ?");
       args.push(session.organization_id);
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+  if (!isTaskManagerRole(session.role)) {
     return NextResponse.json(
       { error: "Only Admins can create tasks." },
       { status: 403 }
@@ -190,7 +191,7 @@ export async function POST(req: NextRequest) {
         );
       }
       if (
-        session.role === "Admin" &&
+        session.role !== "SuperAdmin" &&
         session.organization_id &&
         Number(targetUser.organization_id) !== session.organization_id
       ) {

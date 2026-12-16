@@ -126,7 +126,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       name VARCHAR(150) NOT NULL,
       email VARCHAR(200) NOT NULL UNIQUE,
       password VARCHAR(255) NOT NULL,
-      role ENUM('SuperAdmin', 'Admin', 'Employee', 'Client') NOT NULL DEFAULT 'Employee',
+      role ENUM('SuperAdmin', 'Admin', 'Performance Marketer', 'Social Media Manager', 'Employee', 'Client') NOT NULL DEFAULT 'Employee',
       status ENUM('Active', 'Inactive') NOT NULL DEFAULT 'Active',
       department VARCHAR(150) DEFAULT 'Operations',
       organization_id INT NULL,
@@ -449,7 +449,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INT NULL");
   }
 
-  await db.execute("ALTER TABLE users MODIFY role ENUM('SuperAdmin', 'Admin', 'Employee', 'Client') NOT NULL DEFAULT 'Employee'");
+  await db.execute("ALTER TABLE users MODIFY role ENUM('SuperAdmin', 'Admin', 'Performance Marketer', 'Social Media Manager', 'Employee', 'Client') NOT NULL DEFAULT 'Employee'");
 
   await seedInitialData(db);
 }
@@ -475,7 +475,7 @@ async function initTursoSchemaAndSeed(
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee', 'Client')) DEFAULT 'Employee',
+      role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Performance Marketer', 'Social Media Manager', 'Employee', 'Client')) DEFAULT 'Employee',
       status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
       department TEXT DEFAULT 'Operations',
       organization_id INTEGER,
@@ -762,7 +762,7 @@ async function initTursoSchemaAndSeed(
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
-        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee', 'Client')) DEFAULT 'Employee',
+        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Performance Marketer', 'Social Media Manager', 'Employee', 'Client')) DEFAULT 'Employee',
         status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
         department TEXT DEFAULT 'Operations',
         organization_id INTEGER,
@@ -780,7 +780,8 @@ async function initTursoSchemaAndSeed(
   const userSchema = await db.execute(
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users' LIMIT 1"
   );
-  if (String(userSchema.rows[0]?.sql || "").includes("role IN ('SuperAdmin', 'Admin', 'Employee')")) {
+  const userTableSql = String(userSchema.rows[0]?.sql || "");
+  if (!userTableSql.includes("Performance Marketer") || !userTableSql.includes("Social Media Manager")) {
     await rawClient.executeMultiple(`
       PRAGMA foreign_keys = OFF;
       CREATE TABLE users_new (
@@ -788,7 +789,7 @@ async function initTursoSchemaAndSeed(
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password TEXT NOT NULL,
-        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Employee', 'Client')) DEFAULT 'Employee',
+        role TEXT NOT NULL CHECK(role IN ('SuperAdmin', 'Admin', 'Performance Marketer', 'Social Media Manager', 'Employee', 'Client')) DEFAULT 'Employee',
         status TEXT NOT NULL CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
         department TEXT DEFAULT 'Operations',
         organization_id INTEGER,

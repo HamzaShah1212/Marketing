@@ -1,4 +1,6 @@
-export type UserRole = "SuperAdmin" | "Admin" | "Employee" | "Client";
+export type UserRole = "SuperAdmin" | "Admin" | "Performance Marketer" | "Social Media Manager" | "Employee" | "Client";
+export const isTaskManagerRole = (role: UserRole) =>
+  role === "Admin" || role === "SuperAdmin" || role === "Performance Marketer" || role === "Social Media Manager";
 export type UserStatus = "Active" | "Inactive";
 export type TaskPriority = "Critical" | "High" | "Medium" | "Low";
 export type TaskStatus =

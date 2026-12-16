@@ -22,7 +22,6 @@ export default function AddUserModal({
   onCreated,
 }: AddUserModalProps) {
   const isEditing = Boolean(user);
-  const hasProjectScope = role === "Client" || role === "Performance Marketer" || role === "Social Media Manager";
 
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -30,6 +29,7 @@ export default function AddUserModal({
   const [role, setRole] = useState<"Employee" | "Admin" | "SuperAdmin" | "Client" | "Performance Marketer" | "Social Media Manager">(
     user?.role || "Employee"
   );
+  const hasProjectScope = role === "Client" || role === "Performance Marketer" || role === "Social Media Manager";
   const [projectIds, setProjectIds] = useState<number[]>(user?.project_ids || []);
   const [department, setDepartment] = useState(
     user?.department || "Operations"

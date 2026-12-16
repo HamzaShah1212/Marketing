@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, ListTodo, Plus, Trash2 } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, ListTodo, Plus, RotateCcw, Trash2 } from "lucide-react";
 
 interface TodoItem {
   id: number;
@@ -221,6 +221,14 @@ export default function MyTodoView() {
                             {todo.due_date ? `Due ${displayDate(todo.due_date)}` : `Added ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(todo.created_at.replace(" ", "T")))}`}
                           </p>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => void toggleTodo(todo)}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition ${done ? "text-slate-500 hover:bg-slate-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                        >
+                          {done ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5" />}
+                          {done ? "Undo" : "Mark complete"}
+                        </button>
                         <button type="button" aria-label="Delete todo" onClick={() => void deleteTodo(todo.id)} className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100">
                           <Trash2 className="h-4 w-4" />
                         </button>

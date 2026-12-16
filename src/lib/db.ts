@@ -166,6 +166,21 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+    `CREATE TABLE IF NOT EXISTS project_service_budgets (
+      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+      project_id INT NOT NULL,
+      service_name VARCHAR(120) NOT NULL,
+      budget_amount DECIMAL(14, 2) NOT NULL DEFAULT 0,
+      spent_amount DECIMAL(14, 2) NOT NULL DEFAULT 0,
+      currency VARCHAR(3) NOT NULL DEFAULT 'PKR',
+      notes TEXT,
+      updated_by INT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_project_service_budget (project_id, service_name),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
     `CREATE TABLE IF NOT EXISTS client_project_access (
       user_id INT NOT NULL,
       project_id INT NOT NULL,
@@ -556,6 +571,21 @@ async function initTursoSchemaAndSeed(
       notes TEXT,
       updated_by INTEGER,
       updated_at TEXT DEFAULT (datetime('now')),
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+      FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS project_service_budgets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      service_name TEXT NOT NULL,
+      budget_amount REAL NOT NULL DEFAULT 0,
+      spent_amount REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'PKR',
+      notes TEXT,
+      updated_by INTEGER,
+      updated_at TEXT DEFAULT (datetime('now')),
+      UNIQUE (project_id, service_name),
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
       FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
     );

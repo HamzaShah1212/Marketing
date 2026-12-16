@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, CircleAlert, FolderKanban, Pencil, PiggyBank, Save, TrendingUp } from "lucide-react";
+import { Banknote, CircleAlert, FolderKanban, Pencil, PiggyBank, Save, Search, TrendingUp } from "lucide-react";
 
 interface BudgetRow {
   project_id: number;
   project_name: string;
+  service_name: string;
   budget_id: number | null;
   budget_amount: number | null;
   spent_amount: number | null;
@@ -30,6 +31,7 @@ function money(value: number, currency: string) {
 export default function BudgetTrackerView({ canManage }: { canManage: boolean }) {
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [projectId, setProjectId] = useState("");
+  const [serviceName, setServiceName] = useState("General");
   const [budgetAmount, setBudgetAmount] = useState("");
   const [spentAmount, setSpentAmount] = useState("");
   const [currency, setCurrency] = useState("PKR");
@@ -38,6 +40,8 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "set" | "missing" | "over">("all");
 
   const loadBudgets = useCallback(async () => {
     try {
@@ -57,16 +61,24 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
     void loadBudgets();
   }, [loadBudgets]);
 
-  const selectedRow = budgets.find((row) => String(row.project_id) === projectId);
+  const selectedRow = budgets.find((row) => String(row.project_id) === projectId && row.service_name.toLowerCase() === serviceName.trim().toLowerCase());
+  const projectCount = new Set(budgets.map((row) => row.project_id)).size;
   const configuredCount = budgets.filter((row) => row.budget_id !== null).length;
   const overBudgetCount = budgets.filter((row) =>
     row.budget_id !== null && Number(row.spent_amount) > Number(row.budget_amount)
   ).length;
+  const filteredBudgets = budgets.filter((row) => {
+    const queryMatches = row.project_name.toLowerCase().includes(search.trim().toLowerCase());
+    const over = row.budget_id !== null && Number(row.spent_amount) > Number(row.budget_amount);
+    const filterMatches = filter === "all" || (filter === "set" && row.budget_id !== null) || (filter === "missing" && row.budget_id === null) || (filter === "over" && over);
+    return queryMatches && filterMatches;
+  });
 
-  function selectProject(value: string) {
+  function selectProject(value: string, service = "General") {
     setProjectId(value);
+    setServiceName(service);
     setSuccess("");
-    const row = budgets.find((item) => String(item.project_id) === value);
+    const row = budgets.find((item) => String(item.project_id) === value && item.service_name.toLowerCase() === service.trim().toLowerCase());
     setBudgetAmount(row?.budget_amount === null || row?.budget_amount === undefined ? "" : String(row.budget_amount));
     setSpentAmount(row?.spent_amount === null || row?.spent_amount === undefined ? "" : String(row.spent_amount));
     setCurrency(row?.currency || "PKR");
@@ -84,6 +96,7 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           project_id: Number(projectId),
+          service_name: serviceName,
           budget_amount: Number(budgetAmount),
           spent_amount: Number(spentAmount),
           currency,
@@ -94,7 +107,7 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
       if (!response.ok) throw new Error(data.error || "Could not save budget.");
       setSuccess("Project budget saved.");
       await loadBudgets();
-      selectProject(projectId);
+      selectProject(projectId, serviceName);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save budget.");
     } finally {
@@ -103,10 +116,10 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
   }
 
   const summary = useMemo(() => [
-    { label: "Projects", value: budgets.length, icon: <FolderKanban className="h-4 w-4" />, tone: "text-sky-700 bg-sky-50" },
-    { label: "Budgets Set", value: configuredCount, icon: <PiggyBank className="h-4 w-4" />, tone: "text-emerald-700 bg-emerald-50" },
-    { label: "Over Budget", value: overBudgetCount, icon: <CircleAlert className="h-4 w-4" />, tone: overBudgetCount ? "text-rose-700 bg-rose-50" : "text-slate-600 bg-slate-100" },
-  ], [budgets.length, configuredCount, overBudgetCount]);
+    { label: "Projects", value: projectCount, icon: <FolderKanban className="h-4 w-4" />, tone: "text-sky-700 bg-sky-50" },
+    { label: "Services Budgeted", value: configuredCount, icon: <PiggyBank className="h-4 w-4" />, tone: "text-emerald-700 bg-emerald-50" },
+    { label: "Over Budget Services", value: overBudgetCount, icon: <CircleAlert className="h-4 w-4" />, tone: overBudgetCount ? "text-rose-700 bg-rose-50" : "text-slate-600 bg-slate-100" },
+  ], [projectCount, configuredCount, overBudgetCount]);
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
@@ -134,13 +147,17 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
 
       {canManage && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center gap-2"><TrendingUp className="h-5 w-5 text-[#0871bd]" /><h2 className="font-bold text-slate-900">Set or Update Project Budget</h2></div>
-          <form onSubmit={saveBudget} className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
+          <div className="mb-4 flex items-center gap-2"><TrendingUp className="h-5 w-5 text-[#0871bd]" /><h2 className="font-bold text-slate-900">Set or Update Service Budget</h2></div>
+          <form onSubmit={saveBudget} className="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
             <label className="text-xs font-semibold text-slate-600 xl:col-span-2">Project
-              <select required value={projectId} onChange={(event) => selectProject(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-800">
+              <select required value={projectId} onChange={(event) => selectProject(event.target.value, "General")} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-800">
                 <option value="">Select project</option>
                 {budgets.map((row) => <option key={row.project_id} value={row.project_id}>{row.project_name}</option>)}
               </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Service
+              <input required list="budget-service-options" value={serviceName} onChange={(event) => setServiceName(event.target.value)} maxLength={120} placeholder="e.g. Social Media" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal" />
+              <datalist id="budget-service-options">{["General", "Social Media Management", "Performance Marketing", "SEO", "Website Development", "Content Creation", "Graphic Design", "Video Editing", ...budgets.map((row) => row.service_name)].filter((value, index, values) => values.indexOf(value) === index).map((value) => <option key={value} value={value} />)}</datalist>
             </label>
             <label className="text-xs font-semibold text-slate-600">Budget amount
               <input required min="0" step="0.01" type="number" value={budgetAmount} onChange={(event) => setBudgetAmount(event.target.value)} placeholder="0.00" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal" />
@@ -156,7 +173,7 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
             <label className="text-xs font-semibold text-slate-600 xl:col-span-5">Notes
               <input value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={2000} placeholder="Optional budget details or context" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-normal" />
             </label>
-            <div className="flex items-end xl:col-span-1">
+            <div className="flex items-end xl:col-span-2">
               <button type="submit" disabled={saving || !projectId} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#0871bd] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#055b98] disabled:cursor-not-allowed disabled:opacity-50"><Save className="h-4 w-4" />{saving ? "Saving..." : selectedRow?.budget_id ? "Update Budget" : "Save Budget"}</button>
             </div>
           </form>
@@ -165,17 +182,20 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-4">
-          <h2 className="font-bold text-slate-900">Project Budgets</h2>
-          <p className="mt-1 text-xs text-slate-500">{canManage ? "Select a project to add or update its budget." : "Budget details for your assigned projects."}</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 className="font-bold text-slate-900">Service Budgets by Project</h2><p className="mt-1 text-xs text-slate-500">{canManage ? "Each service has its own budget, spend, and remaining amount." : "Budget details for your assigned projects."}</p></div>
+            {canManage && <label className="relative block w-full sm:w-72"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search projects..." className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-sky-500" /></label>}
+          </div>
+          {canManage && <div className="mt-4 flex flex-wrap gap-2">{([ ["all", `All services (${budgets.length})`], ["set", `Budget set (${configuredCount})`], ["missing", `Not set (${budgets.filter((row) => row.budget_id === null).length})`], ["over", `Over budget (${overBudgetCount})`] ] as const).map(([key, label]) => <button key={key} type="button" onClick={() => setFilter(key)} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${filter === key ? "bg-sky-700 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{label}</button>)}</div>}
         </div>
         {loading ? <p className="px-5 py-12 text-center text-sm text-slate-500">Loading budgets...</p> : budgets.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
+            <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                <tr><th className="px-5 py-3">Project</th><th className="px-5 py-3">Budget</th><th className="px-5 py-3">Spent</th><th className="px-5 py-3">Remaining</th><th className="px-5 py-3">Notes</th>{canManage && <th className="px-5 py-3 text-right">Action</th>}</tr>
+                <tr><th className="px-5 py-3">Project</th><th className="px-5 py-3">Service</th><th className="px-5 py-3">Budget</th><th className="px-5 py-3">Spent</th><th className="px-5 py-3">Remaining</th><th className="px-5 py-3">Notes</th>{canManage && <th className="px-5 py-3 text-right">Action</th>}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {budgets.map((row) => {
+                {filteredBudgets.map((row) => {
                   const hasBudget = row.budget_id !== null;
                   const budget = Number(row.budget_amount || 0);
                   const spent = Number(row.spent_amount || 0);
@@ -184,19 +204,21 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
                   const overBudget = remaining < 0;
                   return (
                     <tr key={row.project_id} className="align-top hover:bg-slate-50/70">
-                      <td className="px-5 py-4 font-semibold text-slate-900">{row.project_name}</td>
+                      <td className="px-5 py-4 font-semibold text-slate-900">{row.project_name}<span className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-[10px] font-semibold ${!hasBudget ? "bg-slate-100 text-slate-500" : overBudget ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{!hasBudget ? "Not set" : overBudget ? "Over budget" : "On track"}</span></td>
+                      <td className="px-5 py-4 font-medium text-slate-700">{row.service_name}</td>
                       <td className="px-5 py-4">{hasBudget ? <span className="font-semibold text-slate-800">{money(budget, row.currency)}</span> : <span className="text-slate-400">Not set</span>}</td>
                       <td className="px-5 py-4">
                         {hasBudget ? <><span className="font-medium text-slate-700">{money(spent, row.currency)}</span><div className="mt-2 h-1.5 w-32 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${overBudget ? "bg-rose-500" : "bg-sky-600"}`} style={{ width: `${Math.min(100, percent)}%` }} /></div><p className={`mt-1 text-[10px] ${overBudget ? "font-semibold text-rose-600" : "text-slate-400"}`}>{percent}% used</p></> : <span className="text-slate-400">—</span>}
                       </td>
                       <td className={`px-5 py-4 font-semibold ${overBudget ? "text-rose-600" : "text-emerald-700"}`}>{hasBudget ? money(remaining, row.currency) : "—"}</td>
                       <td className="max-w-xs whitespace-pre-wrap px-5 py-4 text-xs text-slate-600">{row.notes || "—"}{row.updated_by_name && <p className="mt-1 text-[10px] text-slate-400">Updated by {row.updated_by_name}</p>}</td>
-                      {canManage && <td className="px-5 py-4 text-right"><button type="button" onClick={() => { selectProject(String(row.project_id)); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"><Pencil className="h-3.5 w-3.5" />{hasBudget ? "Edit" : "Set"}</button></td>}
+                      {canManage && <td className="px-5 py-4 text-right"><button type="button" onClick={() => { selectProject(String(row.project_id), row.service_name); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"><Pencil className="h-3.5 w-3.5" />{hasBudget ? "Edit" : "Set"}</button></td>}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            {!filteredBudgets.length && <p className="px-5 py-10 text-center text-sm text-slate-500">No projects match this search or filter.</p>}
           </div>
         ) : <p className="px-5 py-12 text-center text-sm text-slate-500">No assigned projects found.</p>}
       </section>

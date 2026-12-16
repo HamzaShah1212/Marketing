@@ -165,3 +165,58 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Could not save project budget." }, { status: 500 });
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  const session = await getSessionUser();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageBudgets(session.role)) {
+    return NextResponse.json({ error: "Only Admins and Performance Marketers can delete budgets." }, { status: 403 });
+  }
+
+  try {
+    const body = await req.json();
+    const projectId = Number(body.project_id);
+    const serviceName = String(body.service_name || "").trim();
+    if (!Number.isInteger(projectId) || projectId < 1 || !serviceName) {
+      return NextResponse.json({ error: "A project and service are required." }, { status: 400 });
+    }
+
+    const db = await ensureDbInitialized();
+    const projectResult = await db.execute({
+      sql: "SELECT id, organization_id FROM projects WHERE id = ? LIMIT 1",
+      args: [projectId],
+    });
+    const project = projectResult.rows[0];
+    if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+
+    if (session.role === "Performance Marketer") {
+      const access = await db.execute({
+        sql: "SELECT 1 FROM client_project_access WHERE user_id = ? AND project_id = ? LIMIT 1",
+        args: [session.id, projectId],
+      });
+      if (!access.rows.length) return NextResponse.json({ error: "You can only manage budgets for your assigned projects." }, { status: 403 });
+    } else if (session.role !== "SuperAdmin" && Number(project.organization_id) !== session.organization_id) {
+      return NextResponse.json({ error: "You can only manage budgets in your organization." }, { status: 403 });
+    }
+
+    const service = await db.execute({
+      sql: "SELECT id FROM project_service_budgets WHERE project_id = ? AND LOWER(service_name) = LOWER(?) LIMIT 1",
+      args: [projectId, serviceName],
+    });
+    if (service.rows[0]) {
+      await db.execute({ sql: "DELETE FROM project_service_budgets WHERE id = ?", args: [service.rows[0].id] });
+      if (serviceName.toLowerCase() === "general") {
+        await db.execute({ sql: "DELETE FROM project_budgets WHERE project_id = ?", args: [projectId] });
+      }
+    } else if (serviceName.toLowerCase() === "general") {
+      await db.execute({ sql: "DELETE FROM project_budgets WHERE project_id = ?", args: [projectId] });
+    } else {
+      return NextResponse.json({ error: "Service budget not found." }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete project budget error:", error);
+    return NextResponse.json({ error: "Could not delete service budget." }, { status: 500 });
+  }
+}

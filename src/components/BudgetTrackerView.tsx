@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Banknote, CircleAlert, FolderKanban, Pencil, PiggyBank, Save, Search, TrendingUp } from "lucide-react";
+import { Banknote, CircleAlert, FolderKanban, Pencil, PiggyBank, Save, Search, Trash2, TrendingUp } from "lucide-react";
 
 interface BudgetRow {
   project_id: number;
@@ -38,6 +38,7 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingKey, setDeletingKey] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [search, setSearch] = useState("");
@@ -112,6 +113,34 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
       setError(cause instanceof Error ? cause.message : "Could not save budget.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteBudget(row: BudgetRow) {
+    if (!window.confirm(`Delete the ${row.service_name} budget for ${row.project_name}?`)) return;
+    const key = `${row.project_id}:${row.service_name}`;
+    setDeletingKey(key);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch("/api/budgets", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: row.project_id, service_name: row.service_name }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not delete service budget.");
+      if (projectId === String(row.project_id) && serviceName.toLowerCase() === row.service_name.toLowerCase()) {
+        setBudgetAmount("");
+        setSpentAmount("");
+        setNotes("");
+      }
+      setSuccess(`${row.service_name} budget deleted.`);
+      await loadBudgets();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete service budget.");
+    } finally {
+      setDeletingKey("");
     }
   }
 
@@ -212,7 +241,7 @@ export default function BudgetTrackerView({ canManage }: { canManage: boolean })
                       </td>
                       <td className={`px-5 py-4 font-semibold ${overBudget ? "text-rose-600" : "text-emerald-700"}`}>{hasBudget ? money(remaining, row.currency) : "—"}</td>
                       <td className="max-w-xs whitespace-pre-wrap px-5 py-4 text-xs text-slate-600">{row.notes || "—"}{row.updated_by_name && <p className="mt-1 text-[10px] text-slate-400">Updated by {row.updated_by_name}</p>}</td>
-                      {canManage && <td className="px-5 py-4 text-right"><button type="button" onClick={() => { selectProject(String(row.project_id), row.service_name); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"><Pencil className="h-3.5 w-3.5" />{hasBudget ? "Edit" : "Set"}</button></td>}
+                      {canManage && <td className="px-5 py-4 text-right"><div className="flex justify-end gap-2"><button type="button" onClick={() => { selectProject(String(row.project_id), row.service_name); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"><Pencil className="h-3.5 w-3.5" />{hasBudget ? "Edit" : "Set"}</button>{hasBudget && <button type="button" onClick={() => void deleteBudget(row)} disabled={deletingKey === `${row.project_id}:${row.service_name}`} aria-label={`Delete ${row.service_name} budget for ${row.project_name}`} title="Delete budget" className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" />{deletingKey === `${row.project_id}:${row.service_name}` ? "Deleting..." : "Delete"}</button>}</div></td>}
                     </tr>
                   );
                 })}

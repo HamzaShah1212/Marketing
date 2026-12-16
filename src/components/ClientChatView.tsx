@@ -294,10 +294,11 @@ export default function ClientChatView({
                       isMine ? "text-blue-100" : "text-slate-400"
                     }`}
                   >
-                    {new Date(m.created_at).toLocaleTimeString([], {
+                    {new Intl.DateTimeFormat("en-PK", {
+                      timeZone: "Asia/Karachi",
                       hour: "2-digit",
                       minute: "2-digit",
-                    })}
+                    }).format(new Date(m.created_at))}
                   </span>
                 </div>
               </div>

@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadDirectory } from "@/lib/uploads";
+import { toUtcIsoString, toUtcSqlDateTime } from "@/lib/date-time";
 
 async function upsertReadCursor(
   db: Awaited<ReturnType<typeof ensureDbInitialized>>,
@@ -74,7 +75,7 @@ export async function GET(req: NextRequest) {
       attachment_name: m.attachment_name ? String(m.attachment_name) : null,
       attachment_mime: m.attachment_mime ? String(m.attachment_mime) : null,
       attachment_size: Number(m.attachment_size ?? 0),
-      created_at: String(m.created_at),
+      created_at: toUtcIsoString(m.created_at),
     }));
 
     const readRes = await db.execute({
@@ -183,7 +184,7 @@ export async function GET(req: NextRequest) {
     attachment_name: m.attachment_name ? String(m.attachment_name) : null,
     attachment_mime: m.attachment_mime ? String(m.attachment_mime) : null,
     attachment_size: Number(m.attachment_size ?? 0),
-    created_at: String(m.created_at),
+    created_at: toUtcIsoString(m.created_at),
   }));
 
   if (messages.length > 0) {
@@ -287,10 +288,11 @@ export async function POST(req: NextRequest) {
     }
 
     const displayMessage = message || `[Shared File] ${attachmentName}`;
+    const sentAt = new Date();
 
     const res = await db.execute({
-      sql: `INSERT INTO client_chat_messages (organization_id, client_id, sender_id, message, attachment_name, attachment_path, attachment_mime, attachment_size)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO client_chat_messages (organization_id, client_id, sender_id, message, attachment_name, attachment_path, attachment_mime, attachment_size, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         orgId,
         clientId,
@@ -300,6 +302,7 @@ export async function POST(req: NextRequest) {
         attachmentPath,
         attachmentMime,
         attachmentSize,
+        toUtcSqlDateTime(sentAt),
       ],
     });
 
@@ -321,7 +324,7 @@ export async function POST(req: NextRequest) {
           attachment_name: attachmentName,
           attachment_mime: attachmentMime,
           attachment_size: attachmentSize,
-          created_at: new Date().toISOString(),
+          created_at: sentAt.toISOString(),
         },
       },
       { status: 201 }

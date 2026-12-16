@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadDirectory } from "@/lib/uploads";
+import { toUtcIsoString, toUtcSqlDateTime } from "@/lib/date-time";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -116,7 +117,7 @@ export async function GET(req: NextRequest) {
       attachment_mime: m.attachment_mime ? String(m.attachment_mime) : null,
       attachment_size: Number(m.attachment_size ?? 0),
       is_read: Number(m.is_read ?? 0),
-      created_at: String(m.created_at),
+      created_at: toUtcIsoString(m.created_at),
     }));
   }
 
@@ -174,11 +175,12 @@ export async function POST(req: NextRequest) {
     }
 
     const displayMessage = message || `[Shared File] ${attachmentName}`;
+    const sentAt = new Date();
 
     const db = await ensureDbInitialized();
     const res = await db.execute({
-      sql: `INSERT INTO chat_messages (sender_id, receiver_id, message, attachment_name, attachment_path, attachment_mime, attachment_size, is_read)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
+      sql: `INSERT INTO chat_messages (sender_id, receiver_id, message, attachment_name, attachment_path, attachment_mime, attachment_size, is_read, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
       args: [
         session.id,
         receiverId,
@@ -187,6 +189,7 @@ export async function POST(req: NextRequest) {
         attachmentPath,
         attachmentMime,
         attachmentSize,
+        toUtcSqlDateTime(sentAt),
       ],
     });
 
@@ -201,7 +204,7 @@ export async function POST(req: NextRequest) {
           attachment_mime: attachmentMime,
           attachment_size: attachmentSize,
           is_read: 0,
-          created_at: new Date().toISOString(),
+          created_at: sentAt.toISOString(),
         },
       },
       { status: 201 }

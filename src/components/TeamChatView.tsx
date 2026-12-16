@@ -378,13 +378,14 @@ export default function TeamChatView({
                               isMine ? "text-blue-100" : "text-slate-400"
                             }`}
                           >
-                            {new Date(m.created_at).toLocaleString([], {
+                            {new Intl.DateTimeFormat("en-PK", {
+                              timeZone: "Asia/Karachi",
                               year: "numeric",
                               month: "short",
                               day: "numeric",
                               hour: "2-digit",
                               minute: "2-digit",
-                            })}
+                            }).format(new Date(m.created_at))}
                           </span>
                         </div>
                       </div>

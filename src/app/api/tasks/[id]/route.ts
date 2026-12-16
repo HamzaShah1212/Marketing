@@ -45,6 +45,13 @@ export async function GET(
   if (!(await clientCanAccessTask(db, session, taskId))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+    const projectAccess = await db.execute({
+      sql: "SELECT 1 FROM client_project_access WHERE user_id = ? AND project_id = ? LIMIT 1",
+      args: [session.id, Number(task.project_id)],
+    });
+    if (!projectAccess.rows.length) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const isAdminOrSuper =
     isTaskManagerRole(session.role);
@@ -175,6 +182,13 @@ export async function PATCH(
   ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+    const projectAccess = await db.execute({
+      sql: "SELECT 1 FROM client_project_access WHERE user_id = ? AND project_id = ? LIMIT 1",
+      args: [session.id, Number(existing.project_id)],
+    });
+    if (!projectAccess.rows.length) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   if (session.role === "Client") {
     return NextResponse.json({ error: "Clients cannot change task status." }, { status: 403 });
@@ -301,6 +315,17 @@ export async function PATCH(
       : existing.deadline
         ? String(existing.deadline)
         : null;
+
+  if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+    if (!projectId) {
+      return NextResponse.json({ error: "Choose one of your assigned projects for this task." }, { status: 400 });
+    }
+    const projectAccess = await db.execute({
+      sql: "SELECT 1 FROM client_project_access WHERE user_id = ? AND project_id = ? LIMIT 1",
+      args: [session.id, projectId],
+    });
+    if (!projectAccess.rows.length) return NextResponse.json({ error: "You can only manage tasks in your assigned projects." }, { status: 403 });
+  }
 
   if (!title) {
     return NextResponse.json(

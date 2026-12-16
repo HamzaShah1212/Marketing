@@ -6,7 +6,11 @@ export async function clientCanAccessTask(
   user: SessionUser,
   taskId: number
 ): Promise<boolean> {
-  if (user.role !== "Client") return true;
+  if (
+    user.role !== "Client" &&
+    user.role !== "Performance Marketer" &&
+    user.role !== "Social Media Manager"
+  ) return true;
   const result = await db.execute({
     sql: `SELECT 1 FROM tasks t
           JOIN client_project_access cpa ON cpa.project_id = t.project_id
@@ -21,7 +25,11 @@ export async function clientCanAccessProject(
   user: SessionUser,
   projectId: number
 ): Promise<boolean> {
-  if (user.role !== "Client") return true;
+  if (
+    user.role !== "Client" &&
+    user.role !== "Performance Marketer" &&
+    user.role !== "Social Media Manager"
+  ) return true;
   const result = await db.execute({
     sql: "SELECT 1 FROM client_project_access WHERE user_id = ? AND project_id = ? LIMIT 1",
     args: [user.id, projectId],

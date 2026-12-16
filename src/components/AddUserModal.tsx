@@ -22,6 +22,7 @@ export default function AddUserModal({
   onCreated,
 }: AddUserModalProps) {
   const isEditing = Boolean(user);
+  const hasProjectScope = role === "Client" || role === "Performance Marketer" || role === "Social Media Manager";
 
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
@@ -59,7 +60,7 @@ export default function AddUserModal({
             email,
             password: password.trim() || undefined,
             role,
-            project_ids: role === "Client" ? projectIds : undefined,
+            project_ids: hasProjectScope ? projectIds : undefined,
             department,
             organization_id:
               role === "SuperAdmin"
@@ -87,7 +88,7 @@ export default function AddUserModal({
           email,
           password,
           role,
-          project_ids: role === "Client" ? projectIds : undefined,
+          project_ids: hasProjectScope ? projectIds : undefined,
           department,
           organization_id:
             role === "SuperAdmin"
@@ -241,9 +242,9 @@ export default function AddUserModal({
             </div>
           </div>
 
-          {role === "Client" && (
+          {hasProjectScope && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Client Projects *</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">{role === "Client" ? "Client" : "Manager"} Projects *</label>
               <select
                 multiple
                 required

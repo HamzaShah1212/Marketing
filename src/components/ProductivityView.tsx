@@ -62,6 +62,7 @@ export default function ProductivityView({
 }: ProductivityViewProps) {
   const [period, setPeriod] = useState<Period>(30);
   const [projectId, setProjectId] = useState("All");
+  const [managerId, setManagerId] = useState("All");
   const [search, setSearch] = useState("");
   const [displayMode, setDisplayMode] = useState<DisplayMode>("cards");
   const [expandedProjectLists, setExpandedProjectLists] = useState<
@@ -74,14 +75,29 @@ export default function ProductivityView({
   const previousStart = rangeStart - period * DAY_MS;
   const previousEnd = rangeStart - DAY_MS;
 
-  const scopedTasks = tasks.filter(
-    (task) => projectId === "All" || String(task.project_id) === projectId
+  const socialMediaManagers = users.filter((user) => user.role === "Social Media Manager");
+  const selectedManager = socialMediaManagers.find((user) => String(user.id) === managerId);
+  const managerProjectIds = selectedManager?.project_ids || [];
+  const visibleProjects = selectedManager
+    ? projects.filter((project) => managerProjectIds.includes(project.id))
+    : projects;
+  const scopedTasks = tasks.filter((task) => {
+    const inManagerScope = !selectedManager || managerProjectIds.includes(task.project_id || -1);
+    const inProjectScope = projectId === "All" || String(task.project_id) === projectId;
+    return inManagerScope && inProjectScope;
+  });
+  const scopedAssigneeIds = new Set(
+    scopedTasks.map((task) => task.assigned_to).filter((id): id is number => id !== null)
   );
 
   const employeeStats = (() => {
     const nowDate = new Date(todayStart).toISOString().slice(0, 10);
     return users
-      .filter((user) => user.role === "Employee")
+      .filter(
+        (user) =>
+          (user.role === "Employee" || user.role === "Social Media Manager") &&
+          (!selectedManager || user.id === selectedManager.id || scopedAssigneeIds.has(user.id))
+      )
       .map((user) => {
         const allAssigned = scopedTasks.filter(
           (task) => task.assigned_to === user.id
@@ -368,6 +384,24 @@ export default function ProductivityView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {socialMediaManagers.length > 0 && (
+            <select
+              value={managerId}
+              onChange={(event) => {
+                setManagerId(event.target.value);
+                setProjectId("All");
+              }}
+              aria-label="Filter productivity by social media manager"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+            >
+              <option value="All">All Projects (all social media managers)</option>
+              {socialMediaManagers.map((manager) => (
+                <option key={manager.id} value={manager.id}>
+                  {manager.name} — assigned projects
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-1">
             {([7, 30, 90] as const).map((days) => (
               <button
@@ -390,7 +424,7 @@ export default function ProductivityView({
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
           >
             <option value="All">All Projects</option>
-            {projects.map((project) => (
+            {visibleProjects.map((project) => (
               <option key={project.id} value={project.id}>
                 {project.name}
               </option>
@@ -542,10 +576,10 @@ export default function ProductivityView({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-bold text-slate-900">
-              Employees ({visibleEmployees.length})
+              Team Members ({visibleEmployees.length})
             </h3>
             <p className="mt-1 text-xs text-slate-500">
-              Completion and overdue workload by employee.
+              Completion and overdue workload by employee and social media manager.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -555,8 +589,8 @@ export default function ProductivityView({
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search employees..."
-                aria-label="Search employees"
+                placeholder="Search team members..."
+                aria-label="Search team members"
                 className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-xs sm:w-56"
               />
             </div>

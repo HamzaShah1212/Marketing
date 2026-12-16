@@ -51,7 +51,7 @@ export async function GET() {
   }));
 
   if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
-    return NextResponse.json({ users: users.map(({ id, name, role, status, department, organization_id }) => ({ id, name, role, status, department, organization_id })) });
+    return NextResponse.json({ users: users.map(({ id, name, role, status, department, organization_id, project_ids }) => ({ id, name, role, status, department, organization_id, project_ids })) });
   }
 
   return NextResponse.json({ users });
@@ -118,13 +118,13 @@ export async function POST(req: NextRequest) {
     });
 
     const newUserId = Number(result.lastInsertRowid);
-    if (role === "Client") {
+    if (role === "Client" || role === "Performance Marketer" || role === "Social Media Manager") {
       const projectIds = Array.isArray(body.project_ids)
         ? [...new Set(body.project_ids.map(Number).filter((id: number) => Number.isInteger(id) && id > 0))]
         : [];
       if (!projectIds.length) {
         await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [newUserId] });
-        return NextResponse.json({ error: "Select at least one project for a client." }, { status: 400 });
+        return NextResponse.json({ error: "Select at least one project for this account." }, { status: 400 });
       }
       const projectRes = await db.execute({
         sql: `SELECT id, organization_id FROM projects WHERE id IN (${projectIds.map(() => "?").join(",")})${session.role === "SuperAdmin" ? "" : " AND organization_id = ?"}`,
@@ -134,8 +134,8 @@ export async function POST(req: NextRequest) {
         await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [newUserId] });
         return NextResponse.json({ error: "One or more selected projects are unavailable." }, { status: 400 });
       }
-      const clientOrgIds = new Set(projectRes.rows.map((project) => Number(project.organization_id)));
-      if (clientOrgIds.size !== 1) {
+      const assignedOrgIds = new Set(projectRes.rows.map((project) => Number(project.organization_id)));
+      if (assignedOrgIds.size !== 1) {
         await db.execute({ sql: "DELETE FROM users WHERE id = ?", args: [newUserId] });
         return NextResponse.json({ error: "A client account can only be assigned projects from one organization." }, { status: 400 });
       }
@@ -303,19 +303,20 @@ export async function PATCH(req: NextRequest) {
         sql: "UPDATE users SET role = ? WHERE id = ?",
         args: [body.role, userId],
       });
-      if (body.role !== "Client") {
+      if (body.role !== "Client" && body.role !== "Performance Marketer" && body.role !== "Social Media Manager") {
         await db.execute({ sql: "DELETE FROM client_project_access WHERE user_id = ?", args: [userId] });
       }
     }
 
     if (body.project_ids !== undefined) {
-      if (String(targetUser.role) !== "Client" && body.role !== "Client") {
-        return NextResponse.json({ error: "Project assignments are only available for client accounts." }, { status: 400 });
+      const projectScopedRole = (role: unknown) => role === "Client" || role === "Performance Marketer" || role === "Social Media Manager";
+      if (!projectScopedRole(targetUser.role) && !projectScopedRole(body.role)) {
+        return NextResponse.json({ error: "Project assignments are only available for clients and marketing managers." }, { status: 400 });
       }
       const projectIds = Array.isArray(body.project_ids)
         ? [...new Set(body.project_ids.map(Number).filter((id: number) => Number.isInteger(id) && id > 0))]
         : [];
-      if (!projectIds.length) return NextResponse.json({ error: "Select at least one project for a client." }, { status: 400 });
+      if (!projectIds.length) return NextResponse.json({ error: "Select at least one project for this account." }, { status: 400 });
       const projectRes = await db.execute({
         sql: `SELECT id, organization_id FROM projects WHERE id IN (${projectIds.map(() => "?").join(",")})${session.role === "SuperAdmin" ? "" : " AND organization_id = ?"}`,
         args: session.role === "SuperAdmin" ? projectIds : [...projectIds, session.organization_id || 1],

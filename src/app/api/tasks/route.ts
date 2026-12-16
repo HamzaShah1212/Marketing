@@ -24,11 +24,14 @@ export async function GET(req: NextRequest) {
       conditions.push("t.organization_id = ?");
       args.push(Number(orgIdParam));
     }
-  } else if (session.role === "Admin" || session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+  } else if (session.role === "Admin") {
     if (session.organization_id) {
       conditions.push("t.organization_id = ?");
       args.push(session.organization_id);
     }
+  } else if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+    conditions.push("t.project_id IN (SELECT project_id FROM client_project_access WHERE user_id = ?)");
+    args.push(session.id);
   } else if (session.role === "Client") {
     conditions.push("t.project_id IN (SELECT project_id FROM client_project_access WHERE user_id = ?)");
     args.push(session.id);
@@ -171,6 +174,19 @@ export async function POST(req: NextRequest) {
 
     const db = await ensureDbInitialized();
     let finalOrgId = orgId;
+
+    if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
+      if (!projectId) {
+        return NextResponse.json({ error: "Choose one of your assigned projects for this task." }, { status: 400 });
+      }
+      const allowedProject = await db.execute({
+        sql: "SELECT 1 FROM client_project_access WHERE user_id = ? AND project_id = ? LIMIT 1",
+        args: [session.id, projectId],
+      });
+      if (!allowedProject.rows.length) {
+        return NextResponse.json({ error: "You can only create tasks in your assigned projects." }, { status: 403 });
+      }
+    }
 
     if (assignedTo) {
       const targetRes = await db.execute({

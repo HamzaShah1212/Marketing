@@ -149,7 +149,11 @@ export async function POST(req: NextRequest) {
     const title = String(body.title || "").trim();
     const description = String(body.description || "").trim();
     const projectId = body.project_id ? Number(body.project_id) : null;
-    const assignedTo = body.assigned_to ? Number(body.assigned_to) : null;
+    const assignedToIds: number[] = Array.isArray(body.assigned_to)
+      ? [...new Set<number>((body.assigned_to as unknown[]).map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))]
+      : body.assigned_to && Number(body.assigned_to) > 0
+        ? [Number(body.assigned_to)]
+        : [];
     const priority = ["Critical", "High", "Medium", "Low"].includes(
       body.priority
     )
@@ -171,9 +175,35 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    if (body.bulk_mode && assignedToIds.length === 0) {
+      return NextResponse.json(
+        { error: "Select at least one user for a bulk task." },
+        { status: 400 }
+      );
+    }
 
     const db = await ensureDbInitialized();
-    let finalOrgId = orgId;
+    let projectOrganizationId: number | null = null;
+
+    if (projectId) {
+      const projectRes = await db.execute({
+        sql: "SELECT id, organization_id FROM projects WHERE id = ? LIMIT 1",
+        args: [projectId],
+      });
+      if (!projectRes.rows[0]) {
+        return NextResponse.json({ error: "Project not found." }, { status: 404 });
+      }
+      projectOrganizationId = projectRes.rows[0].organization_id
+        ? Number(projectRes.rows[0].organization_id)
+        : null;
+      if (
+        session.role !== "SuperAdmin" &&
+        projectOrganizationId &&
+        projectOrganizationId !== session.organization_id
+      ) {
+        return NextResponse.json({ error: "You can only create tasks in your organization." }, { status: 403 });
+      }
+    }
 
     if (session.role === "Performance Marketer" || session.role === "Social Media Manager") {
       if (!projectId) {
@@ -188,81 +218,91 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (assignedTo) {
+    let assignees: Record<string, unknown>[] = [];
+    if (assignedToIds.length) {
       const targetRes = await db.execute({
-        sql: "SELECT id, role, organization_id FROM users WHERE id = ? LIMIT 1",
-        args: [assignedTo],
+        sql: `SELECT id, role, organization_id FROM users WHERE id IN (${assignedToIds.map(() => "?").join(",")})`,
+        args: assignedToIds,
       });
-      const targetUser = targetRes.rows[0];
-      if (!targetUser) {
-        return NextResponse.json(
-          { error: "Assigned user not found." },
-          { status: 404 }
-        );
+      assignees = targetRes.rows;
+      if (assignees.length !== assignedToIds.length) {
+        return NextResponse.json({ error: "One or more assigned users were not found." }, { status: 404 });
       }
-      if (String(targetUser.role) === "SuperAdmin") {
+      if (assignees.some((user) => String(user.role) === "SuperAdmin")) {
         return NextResponse.json(
           { error: "Tasks cannot be assigned to a Super Admin." },
           { status: 403 }
         );
       }
-      if (
-        session.role !== "SuperAdmin" &&
-        session.organization_id &&
-        Number(targetUser.organization_id) !== session.organization_id
-      ) {
+      if (session.role !== "SuperAdmin" && session.organization_id && assignees.some(
+        (user) => Number(user.organization_id) !== session.organization_id
+      )) {
         return NextResponse.json(
           { error: "You can only assign tasks to users in your organization." },
           { status: 403 }
         );
       }
-      if (session.role === "SuperAdmin" && targetUser.organization_id) {
-        finalOrgId = Number(targetUser.organization_id);
+      if (projectOrganizationId && assignees.some(
+        (user) => Number(user.organization_id) !== projectOrganizationId
+      )) {
+        return NextResponse.json({ error: "All assignees must belong to the selected project's organization." }, { status: 403 });
       }
     }
 
-    const result = await db.execute({
-      sql: `INSERT INTO tasks (organization_id, project_id, assigned_to, title, description, priority, status, deadline, created_by, assigned_by)
-            VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)`,
-      args: [
-        finalOrgId,
-        projectId,
-        assignedTo,
-        title,
-        description || null,
-        priority,
-        deadline,
-        session.id,
-        session.id,
-      ],
-    });
+    const tasksToCreate = assignees.length ? assignees : [null];
+    const taskIds: number[] = [];
+    for (const assignee of tasksToCreate) {
+      const assigneeId = assignee ? Number(assignee.id) : null;
+      const taskOrganizationId = assignee?.organization_id
+        ? Number(assignee.organization_id)
+        : projectOrganizationId || orgId;
+      const result = await db.execute({
+        sql: `INSERT INTO tasks (organization_id, project_id, assigned_to, title, description, priority, status, deadline, created_by, assigned_by)
+              VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)`,
+        args: [
+          taskOrganizationId,
+          projectId,
+          assigneeId,
+          title,
+          description || null,
+          priority,
+          deadline,
+          session.id,
+          session.id,
+        ],
+      });
+      const taskId = Number(result.lastInsertRowid);
+      taskIds.push(taskId);
 
-    const taskId = Number(result.lastInsertRowid);
-
-    for (const link of sharedLinks) {
-      const linkTitle = String(link?.title || "").trim();
-      const linkUrl = String(link?.url || "").trim();
-      if (linkTitle && linkUrl) {
-        await db.execute({
-          sql: "INSERT INTO task_shared_links (task_id, user_id, title, url) VALUES (?, ?, ?, ?)",
-          args: [taskId, session.id, linkTitle, linkUrl],
-        });
+      for (const link of sharedLinks) {
+        const linkTitle = String(link?.title || "").trim();
+        const linkUrl = String(link?.url || "").trim();
+        if (linkTitle && linkUrl) {
+          await db.execute({
+            sql: "INSERT INTO task_shared_links (task_id, user_id, title, url) VALUES (?, ?, ?, ?)",
+            args: [taskId, session.id, linkTitle, linkUrl],
+          });
+        }
       }
-    }
 
-    if (assignedTo) {
+      if (!assigneeId) continue;
       await db.execute({
         sql: `INSERT INTO notifications (user_id, message, type, task_id, read_status, is_read)
               VALUES (?, ?, 'task_assigned', ?, 'Unread', 0)`,
         args: [
-          assignedTo,
+          assigneeId,
           `New task "${title}" (${priority} priority) has been assigned to you by ${session.name}.`,
           taskId,
         ],
       });
     }
 
-    return NextResponse.json({ id: taskId, success: true }, { status: 201 });
+    return NextResponse.json({
+      id: taskIds[0],
+      ids: taskIds,
+      count: taskIds.length,
+      success: true,
+    }, { status: 201 });
   } catch (err) {
     console.error("Create task error:", err);
     return NextResponse.json(

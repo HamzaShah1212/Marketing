@@ -8,6 +8,7 @@ interface TaskFormModalProps {
   task?: TaskDTO | null;
   projects: ProjectDTO[];
   users: UserDTO[];
+  bulkMode?: boolean;
   onClose: () => void;
   onSaved: (message: string) => void;
 }
@@ -16,10 +17,12 @@ export default function TaskFormModal({
   task,
   projects,
   users,
+  bulkMode = false,
   onClose,
   onSaved,
 }: TaskFormModalProps) {
   const isEditing = Boolean(task);
+  const isBulk = bulkMode && !isEditing;
   const [title, setTitle] = useState(task?.title || "");
   const [description, setDescription] = useState(task?.description || "");
   const [projectId, setProjectId] = useState(
@@ -28,6 +31,7 @@ export default function TaskFormModal({
   const [assignedTo, setAssignedTo] = useState(
     task?.assigned_to ? String(task.assigned_to) : ""
   );
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<number[]>([]);
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority || "Medium"
   );
@@ -58,10 +62,10 @@ export default function TaskFormModal({
     setSubmitting(true);
 
     try {
-      let taskId = task?.id;
+      let taskIds: number[] = task?.id ? [task.id] : [];
 
-      if (isEditing && taskId) {
-        const res = await fetch(`/api/tasks/${taskId}`, {
+      if (isEditing && task?.id) {
+        const res = await fetch(`/api/tasks/${task.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -88,7 +92,12 @@ export default function TaskFormModal({
             title,
             description,
             project_id: projectId ? Number(projectId) : null,
-            assigned_to: assignedTo ? Number(assignedTo) : null,
+            assigned_to: isBulk
+              ? selectedAssigneeIds
+              : assignedTo
+                ? Number(assignedTo)
+                : null,
+            bulk_mode: isBulk,
             priority,
             deadline: deadline || null,
             shared_links: sharedLinks,
@@ -100,22 +109,35 @@ export default function TaskFormModal({
           setSubmitting(false);
           return;
         }
-        taskId = data.id;
+        taskIds = Array.isArray(data.ids) && data.ids.length
+          ? data.ids.map(Number)
+          : data.id
+            ? [Number(data.id)]
+            : [];
       }
 
-      if (taskId && selectedFiles.length > 0) {
-        const fd = new FormData();
-        selectedFiles.forEach((f) => fd.append("files", f));
-        await fetch(`/api/tasks/${taskId}/files`, {
-          method: "POST",
-          body: fd,
-        });
+      if (selectedFiles.length > 0) {
+        for (const taskId of taskIds) {
+          const fd = new FormData();
+          selectedFiles.forEach((f) => fd.append("files", f));
+          const uploadRes = await fetch(`/api/tasks/${taskId}/files`, {
+            method: "POST",
+            body: fd,
+          });
+          if (!uploadRes.ok) {
+            setError(`Task(s) created, but files could not be attached to every task.`);
+            setSubmitting(false);
+            return;
+          }
+        }
       }
 
       onSaved(
         isEditing
           ? "Task updated successfully."
-          : "Task created and assignee notified!"
+          : isBulk
+            ? `${taskIds.length} tasks created and assignees notified!`
+            : "Task created and assignee notified!"
       );
     } catch {
       setError("Network error while saving task.");
@@ -123,10 +145,12 @@ export default function TaskFormModal({
     }
   }
 
+  const selectedProject = projects.find((project) => String(project.id) === projectId);
   const activeUsers = users.filter(
     (u) =>
       u.status === "Active" &&
       u.role !== "SuperAdmin" &&
+      (!selectedProject?.organization_id || u.organization_id === selectedProject.organization_id) &&
       (deptFilter === "All" || (u.department || "Operations") === deptFilter)
   );
   const departments = Array.from(
@@ -142,7 +166,7 @@ export default function TaskFormModal({
       <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
           <h2 className="text-lg font-bold text-slate-900">
-            {isEditing ? "Edit Task" : "Create New Task"}
+            {isEditing ? "Edit Task" : isBulk ? "Create Bulk Task" : "Create New Task"}
           </h2>
           <button
             onClick={onClose}
@@ -193,7 +217,13 @@ export default function TaskFormModal({
               </label>
               <select
                 value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
+                onChange={(e) => {
+                  setProjectId(e.target.value);
+                  if (!isEditing) {
+                    setAssignedTo("");
+                    setSelectedAssigneeIds([]);
+                  }
+                }}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
                 <option value="">No Project</option>
@@ -208,7 +238,7 @@ export default function TaskFormModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-sm font-medium text-slate-700">
-                  Assign To (Notifies User)
+                  {isBulk ? "Assign To Multiple Users *" : "Assign To (Notifies User)"}
                 </label>
                 {departments.length > 1 && (
                   <select
@@ -225,19 +255,40 @@ export default function TaskFormModal({
                   </select>
                 )}
               </div>
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                <option value="">Unassigned</option>
-                {activeUsers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.role} • {u.department || "Operations"}
-                    {u.organization_name ? ` • ${u.organization_name}` : ""})
-                  </option>
-                ))}
-              </select>
+              {isBulk ? (
+                <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-300 p-2">
+                  {activeUsers.map((u) => (
+                    <label key={u.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50">
+                      <input
+                        type="checkbox"
+                        checked={selectedAssigneeIds.includes(u.id)}
+                        onChange={() => setSelectedAssigneeIds((current) => current.includes(u.id)
+                          ? current.filter((id) => id !== u.id)
+                          : [...current, u.id]
+                        )}
+                        className="h-4 w-4 accent-indigo-600"
+                      />
+                      <span>{u.name} ({u.role} · {u.department || "Operations"})</span>
+                    </label>
+                  ))}
+                  {!activeUsers.length && <p className="p-2 text-xs text-slate-500">No active users available.</p>}
+                </div>
+              ) : (
+                <select
+                  value={assignedTo}
+                  onChange={(e) => setAssignedTo(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Unassigned</option>
+                  {activeUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.role} • {u.department || "Operations"}
+                      {u.organization_name ? ` • ${u.organization_name}` : ""})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {isBulk && <p className="mt-1 text-[11px] text-slate-500">{selectedAssigneeIds.length} user(s) selected. One separate task will be created for each.</p>}
             </div>
 
             <div>
@@ -402,13 +453,17 @@ export default function TaskFormModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (isBulk && selectedAssigneeIds.length === 0)}
               className="px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
             >
               {submitting
                 ? "Saving..."
                 : isEditing
                   ? "Save Changes"
+                : isBulk
+                  ? selectedAssigneeIds.length
+                    ? `Create ${selectedAssigneeIds.length} Task${selectedAssigneeIds.length === 1 ? "" : "s"}`
+                    : "Create Bulk Tasks"
                   : "Create Task"}
             </button>
           </div>

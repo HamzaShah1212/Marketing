@@ -153,6 +153,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
   // Modals
   const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [taskModalBulkMode, setTaskModalBulkMode] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskDTO | null>(null);
   const [detailTaskId, setDetailTaskId] = useState<number | null>(null);
   const [addUserOpen, setAddUserOpen] = useState(false);
@@ -1704,16 +1705,30 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   {canManageTasks ? "All Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Assigned Tasks"}
                 </h2>
                 {canManageTasks && (
-                  <button
-                    onClick={() => {
-                      setEditingTask(null);
-                      setTaskModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Create New Task
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => {
+                        setEditingTask(null);
+                        setTaskModalBulkMode(false);
+                        setTaskModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-sm font-semibold cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Create New Task
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingTask(null);
+                        setTaskModalBulkMode(true);
+                        setTaskModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[#0263b7] bg-white text-[#0263b7] hover:bg-blue-50 text-sm font-semibold cursor-pointer"
+                    >
+                      <Users className="w-4 h-4" />
+                      Bulk Task
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -2019,6 +2034,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                       <button
                                         onClick={() => {
                                           setEditingTask(t);
+                                          setTaskModalBulkMode(false);
                                           setTaskModalOpen(true);
                                         }}
                                         title="Edit"
@@ -3300,15 +3316,18 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       {taskModalOpen && canManageTasks && (
         <TaskFormModal
           task={editingTask}
+          bulkMode={taskModalBulkMode}
           projects={projects}
           users={users}
           onClose={() => {
             setTaskModalOpen(false);
             setEditingTask(null);
+            setTaskModalBulkMode(false);
           }}
           onSaved={(msg) => {
             setTaskModalOpen(false);
             setEditingTask(null);
+            setTaskModalBulkMode(false);
             showToast(msg);
             fetchAll();
           }}

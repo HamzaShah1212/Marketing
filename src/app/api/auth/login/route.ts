@@ -60,6 +60,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (String(row.role) === "Client") {
+      const loggedInAt = new Date().toISOString().slice(0, 19).replace("T", " ");
+      await db.execute({
+        sql: "INSERT INTO client_login_history (user_id, logged_in_at) VALUES (?, ?)",
+        args: [Number(row.id), loggedInAt],
+      });
+    }
+
     const user: SessionUser = {
       id: Number(row.id),
       name: String(row.name),

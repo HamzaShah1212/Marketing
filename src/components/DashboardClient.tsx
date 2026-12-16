@@ -64,6 +64,7 @@ import ClientTaskRequestsView from "./ClientTaskRequestsView";
 import ClientDashboard from "./ClientDashboard";
 import ClientChatView from "./ClientChatView";
 import ProjectScopeView from "./ProjectScopeView";
+import ClientManagementView from "./ClientManagementView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -87,6 +88,7 @@ type ActiveTab =
   | "files"
   | "projects"
   | "project_scope"
+  | "client_management"
   | "users"
   | "organizations";
 
@@ -1156,6 +1158,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       icon: <Target className="w-4 h-4" />,
       adminOnly: true,
       socialManagerAllowed: true,
+    },
+    {
+      id: "client_management",
+      label: "Client Management",
+      icon: <UserPlus className="w-4 h-4" />,
+      adminOnly: true,
     },
     {
       id: "users",
@@ -2914,6 +2922,19 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               currentUserId={initialUser.id}
               canEdit={isAdmin}
               onSaved={(message) => {
+                showToast(message);
+                fetchAll();
+              }}
+            />
+          )}
+
+          {activeTab === "client_management" && isAdmin && (
+            <ClientManagementView
+              users={users}
+              projects={projects}
+              organizations={organizations}
+              isSuperAdmin={isSuperAdmin}
+              onCreated={(message) => {
                 showToast(message);
                 fetchAll();
               }}

@@ -520,6 +520,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         ...(editingProject ? { id: editingProject.id } : {}),
         name: newProjectName,
         description: newProjectDesc,
+        scope_summary: editingProject?.scope_summary || "",
+        scope_details: editingProject?.scope_details || "",
         ...projectSocialLinks,
       }),
     });
@@ -1056,6 +1058,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     badge?: number;
     adminOnly?: boolean;
     superAdminOnly?: boolean;
+    socialManagerAllowed?: boolean;
   }[] = [
     {
       id: "dashboard",
@@ -1152,6 +1155,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       label: "Project Scope",
       icon: <Target className="w-4 h-4" />,
       adminOnly: true,
+      socialManagerAllowed: true,
     },
     {
       id: "users",
@@ -1170,6 +1174,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const visibleNav = navItems.filter((item) => {
     if (initialUser.role === "Client") return item.id === "dashboard" || item.id === "task_requests" || item.id === "client_chat" || item.id === "project_files" || item.id === "tasks";
     if (item.superAdminOnly) return isSuperAdmin;
+    if (item.socialManagerAllowed && initialUser.role === "Social Media Manager") return true;
     if (item.adminOnly) return isAdmin;
     return true;
   });
@@ -2902,10 +2907,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             </div>
           )}
 
-          {activeTab === "project_scope" && isAdmin && (
+          {activeTab === "project_scope" && (isAdmin || initialUser.role === "Social Media Manager") && (
             <ProjectScopeView
               users={users}
               projects={projects}
+              currentUserId={initialUser.id}
+              canEdit={isAdmin}
               onSaved={(message) => {
                 showToast(message);
                 fetchAll();

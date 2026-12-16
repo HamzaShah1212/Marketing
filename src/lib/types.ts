@@ -41,6 +41,8 @@ export interface ProjectDTO {
   id: number;
   name: string;
   description: string | null;
+  scope_summary: string | null;
+  scope_details: string | null;
   instagram_url: string | null;
   facebook_url: string | null;
   youtube_url: string | null;

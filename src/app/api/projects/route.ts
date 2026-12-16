@@ -44,7 +44,7 @@ export async function GET() {
   const isClient = session.role === "Client";
   const isMarketingManager = session.role === "Performance Marketer" || session.role === "Social Media Manager";
   const res = await db.execute({
-    sql: `SELECT id, name, description, instagram_url, facebook_url, youtube_url, tiktok_url,
+    sql: `SELECT id, name, description, scope_summary, scope_details, instagram_url, facebook_url, youtube_url, tiktok_url,
                  start_date, end_date, organization_id, created_by, created_at
           FROM projects
           ${isSuper ? "" : isClient || isMarketingManager ? "WHERE id IN (SELECT project_id FROM client_project_access WHERE user_id = ?)" : "WHERE organization_id = ?"}
@@ -56,6 +56,8 @@ export async function GET() {
     id: Number(r.id),
     name: String(r.name),
     description: r.description ? String(r.description) : null,
+    scope_summary: r.scope_summary ? String(r.scope_summary) : null,
+    scope_details: r.scope_details ? String(r.scope_details) : null,
     instagram_url: r.instagram_url ? String(r.instagram_url) : null,
     facebook_url: r.facebook_url ? String(r.facebook_url) : null,
     youtube_url: r.youtube_url ? String(r.youtube_url) : null,
@@ -83,6 +85,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const name = String(body.name || "").trim();
     const description = String(body.description || "").trim();
+    const scopeSummary = String(body.scope_summary || "").trim();
+    const scopeDetails = String(body.scope_details || "").trim();
     const socialUrls = readSocialUrls(body);
     const orgId =
       session.role === "SuperAdmin" && body.organization_id
@@ -105,12 +109,14 @@ export async function POST(req: NextRequest) {
     const db = await ensureDbInitialized();
     const result = await db.execute({
       sql: `INSERT INTO projects (
-              name, description, instagram_url, facebook_url, youtube_url,
+              name, description, scope_summary, scope_details, instagram_url, facebook_url, youtube_url,
               tiktok_url, organization_id, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         name,
         description || null,
+        scopeSummary || null,
+        scopeDetails || null,
         socialUrls.instagram_url,
         socialUrls.facebook_url,
         socialUrls.youtube_url,
@@ -126,6 +132,8 @@ export async function POST(req: NextRequest) {
           id: Number(result.lastInsertRowid),
           name,
           description: description || null,
+          scope_summary: scopeSummary || null,
+          scope_details: scopeDetails || null,
           ...socialUrls,
           organization_id: orgId,
           created_by: session.id,
@@ -153,6 +161,8 @@ export async function PATCH(req: NextRequest) {
     const id = Number(body.id);
     const name = String(body.name || "").trim();
     const description = String(body.description || "").trim();
+    const scopeSummary = String(body.scope_summary || "").trim();
+    const scopeDetails = String(body.scope_details || "").trim();
     const socialUrls = readSocialUrls(body);
     if (!id || !name) {
       return NextResponse.json(
@@ -185,12 +195,14 @@ export async function PATCH(req: NextRequest) {
 
     await db.execute({
       sql: `UPDATE projects
-            SET name = ?, description = ?, instagram_url = ?, facebook_url = ?,
+            SET name = ?, description = ?, scope_summary = ?, scope_details = ?, instagram_url = ?, facebook_url = ?,
                 youtube_url = ?, tiktok_url = ?
             WHERE id = ?`,
       args: [
         name,
         description || null,
+        scopeSummary || null,
+        scopeDetails || null,
         socialUrls.instagram_url,
         socialUrls.facebook_url,
         socialUrls.youtube_url,

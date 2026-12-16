@@ -138,6 +138,8 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(200) NOT NULL,
       description TEXT,
+      scope_summary TEXT,
+      scope_details LONGTEXT,
       instagram_url TEXT,
       facebook_url TEXT,
       youtube_url TEXT,
@@ -449,6 +451,17 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INT NULL");
   }
 
+  for (const [column, definition] of [
+    ["scope_summary", "TEXT"],
+    ["scope_details", "LONGTEXT"],
+  ] as const) {
+    try {
+      await db.execute(`SELECT ${column} FROM projects LIMIT 1`);
+    } catch {
+      await db.execute(`ALTER TABLE projects ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
   await db.execute("ALTER TABLE users MODIFY role ENUM('SuperAdmin', 'Admin', 'Performance Marketer', 'Social Media Manager', 'Employee', 'Client') NOT NULL DEFAULT 'Employee'");
 
   await seedInitialData(db);
@@ -487,6 +500,8 @@ async function initTursoSchemaAndSeed(
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       description TEXT,
+      scope_summary TEXT,
+      scope_details TEXT,
       instagram_url TEXT,
       facebook_url TEXT,
       youtube_url TEXT,
@@ -809,6 +824,12 @@ async function initTursoSchemaAndSeed(
     if (!projCols.rows.some((r) => r.name === column)) {
       await db.execute(`ALTER TABLE projects ADD COLUMN ${column} TEXT`);
     }
+  }
+  if (!projCols.rows.some((r) => r.name === "scope_summary")) {
+    await db.execute("ALTER TABLE projects ADD COLUMN scope_summary TEXT");
+  }
+  if (!projCols.rows.some((r) => r.name === "scope_details")) {
+    await db.execute("ALTER TABLE projects ADD COLUMN scope_details TEXT");
   }
   if (!projCols.rows.some((r) => r.name === "organization_id")) {
     await db.execute("ALTER TABLE projects ADD COLUMN organization_id INTEGER");

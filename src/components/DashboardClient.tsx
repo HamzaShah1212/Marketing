@@ -31,6 +31,7 @@ import {
   Search,
   Send,
   Trash2,
+  Target,
   UserPlus,
   Users,
   Volume2,
@@ -62,6 +63,7 @@ import ClientReportsView from "./ClientReportsView";
 import ClientTaskRequestsView from "./ClientTaskRequestsView";
 import ClientDashboard from "./ClientDashboard";
 import ClientChatView from "./ClientChatView";
+import ProjectScopeView from "./ProjectScopeView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -84,6 +86,7 @@ type ActiveTab =
   | "project_files"
   | "files"
   | "projects"
+  | "project_scope"
   | "users"
   | "organizations";
 
@@ -1142,6 +1145,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "projects",
       label: "Projects",
       icon: <FolderKanban className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "project_scope",
+      label: "Project Scope",
+      icon: <Target className="w-4 h-4" />,
       adminOnly: true,
     },
     {
@@ -2891,6 +2900,17 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                 </div>
               </div>
             </div>
+          )}
+
+          {activeTab === "project_scope" && isAdmin && (
+            <ProjectScopeView
+              users={users}
+              projects={projects}
+              onSaved={(message) => {
+                showToast(message);
+                fetchAll();
+              }}
+            />
           )}
 
           {/* ==================== USER MANAGEMENT TAB (screenshot 5) ==================== */}

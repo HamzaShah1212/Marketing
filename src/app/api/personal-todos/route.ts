@@ -66,9 +66,6 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const id = Number(body.id);
     if (!id) return NextResponse.json({ error: "Todo ID is required." }, { status: 400 });
-    if (typeof body.completed !== "boolean") {
-      return NextResponse.json({ error: "Completion status is required." }, { status: 400 });
-    }
 
     const db = await ensureDbInitialized();
     const existing = await db.execute({
@@ -76,12 +73,50 @@ export async function PATCH(req: NextRequest) {
       args: [id, session.id],
     });
     if (!existing.rows.length) return NextResponse.json({ error: "Todo not found." }, { status: 404 });
-    await db.execute({
-      sql: `UPDATE personal_todos
-            SET completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
-            WHERE id = ? AND user_id = ?`,
-      args: [body.completed ? 1 : 0, id, session.id],
-    });
+
+    if (body.completed !== undefined) {
+      if (typeof body.completed !== "boolean") {
+        return NextResponse.json({ error: "Completion status is required." }, { status: 400 });
+      }
+      await db.execute({
+        sql: `UPDATE personal_todos
+              SET completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
+              WHERE id = ? AND user_id = ?`,
+        args: [body.completed ? 1 : 0, id, session.id],
+      });
+    }
+
+    if (body.title !== undefined || body.due_date !== undefined || body.category !== undefined) {
+      const updates: string[] = [];
+      const args: any[] = [];
+
+      if (body.title !== undefined) {
+        const title = String(body.title).trim();
+        if (!title) return NextResponse.json({ error: "Todo title is required." }, { status: 400 });
+        if (title.length > 500) return NextResponse.json({ error: "Todo title must be 500 characters or fewer." }, { status: 400 });
+        updates.push("title = ?");
+        args.push(title);
+      }
+      if (body.due_date !== undefined) {
+        const dueDate = body.due_date ? String(body.due_date) : null;
+        updates.push("due_date = ?");
+        args.push(dueDate);
+      }
+      if (body.category !== undefined) {
+        const category = String(body.category).trim() || "General";
+        updates.push("category = ?");
+        args.push(category);
+      }
+
+      if (updates.length > 0) {
+        args.push(id, session.id);
+        await db.execute({
+          sql: `UPDATE personal_todos SET ${updates.join(", ")} WHERE id = ? AND user_id = ?`,
+          args,
+        });
+      }
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Update personal todo error:", error);

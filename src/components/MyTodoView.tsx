@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, ListTodo, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, Edit3, ListTodo, Plus, RotateCcw, Trash2, X } from "lucide-react";
 
 interface TodoItem {
   id: number;
@@ -46,6 +46,10 @@ export default function MyTodoView() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [editingTodoId, setEditingTodoId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState("General");
+  const [editDueDate, setEditDueDate] = useState("");
   const today = localDateKey();
 
   const loadTodos = useCallback(async () => {
@@ -161,6 +165,29 @@ export default function MyTodoView() {
     }
   }
 
+  async function saveEditTodo(id: number) {
+    if (!editTitle.trim()) return;
+    setError("");
+    try {
+      const response = await fetch("/api/personal-todos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          title: editTitle.trim(),
+          category: editCategory,
+          due_date: editDueDate || null,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update todo.");
+      setEditingTodoId(null);
+      await loadTodos();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update todo.");
+    }
+  }
+
   const filterItems: TodoFilter[] = [
     "All",
     "Today",
@@ -254,29 +281,94 @@ export default function MyTodoView() {
                 <ul className="divide-y divide-slate-100">
                   {items.map((todo) => {
                     const done = Boolean(todo.completed_at);
+                    const isEditing = editingTodoId === todo.id;
                     return (
                       <li key={todo.id} className="group flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50/70">
                         <button type="button" aria-label={done ? "Mark todo as not done" : "Mark todo as done"} onClick={() => void toggleTodo(todo)} className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${done ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-300 text-transparent hover:border-sky-500"}`}>
                           {done ? <Check className="h-3.5 w-3.5" /> : <Circle className="h-2 w-2 fill-current" />}
                         </button>
-                        <div className="min-w-0 flex-1">
-                          <p className={`break-words text-sm font-medium ${done ? "text-slate-400 line-through" : "text-slate-800"}`}>{todo.title}</p>
-                          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-                            <AlarmClock className="h-3 w-3" />
-                            {todo.due_date ? `Due ${displayDate(todo.due_date)}` : `Added ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(todo.created_at.replace(" ", "T")))}`}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => void toggleTodo(todo)}
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition ${done ? "text-slate-500 hover:bg-slate-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
-                        >
-                          {done ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5" />}
-                          {done ? "Undo" : "Mark complete"}
-                        </button>
-                        <button type="button" aria-label="Delete todo" onClick={() => void deleteTodo(todo.id)} className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {isEditing ? (
+                          <div className="flex flex-1 flex-wrap items-center gap-2 py-1">
+                            <input
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-sky-500"
+                              placeholder="Todo title"
+                            />
+                            <select
+                              value={editCategory}
+                              onChange={(e) => setEditCategory(e.target.value)}
+                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
+                            >
+                              <option value="General">General</option>
+                              <option value="New lead">New lead</option>
+                              <option value="Lead in discussion">Lead in discussion</option>
+                              <option value="Lead proposal">Lead proposal</option>
+                              <option value="Meeting">Meeting</option>
+                              <option value="Lead follow up">Lead follow up</option>
+                            </select>
+                            <input
+                              type="date"
+                              value={editDueDate}
+                              onChange={(e) => setEditDueDate(e.target.value)}
+                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void saveEditTodo(todo.id)}
+                              className="rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-800"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingTodoId(null)}
+                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <p className={`break-words text-sm font-medium ${done ? "text-slate-400 line-through" : "text-slate-800"}`}>{todo.title}</p>
+                                {todo.category && todo.category !== "General" && (
+                                  <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">{todo.category}</span>
+                                )}
+                              </div>
+                              <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
+                                <AlarmClock className="h-3 w-3" />
+                                {todo.due_date ? `Due ${displayDate(todo.due_date)}` : `Added ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(todo.created_at.replace(" ", "T")))}`}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void toggleTodo(todo)}
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[11px] font-semibold transition ${done ? "text-slate-500 hover:bg-slate-100" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+                            >
+                              {done ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCheck className="h-3.5 w-3.5" />}
+                              {done ? "Undo" : "Mark complete"}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Edit todo"
+                              onClick={() => {
+                                setEditingTodoId(todo.id);
+                                setEditTitle(todo.title);
+                                setEditCategory(todo.category || "General");
+                                setEditDueDate(todo.due_date || "");
+                              }}
+                              className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-sky-50 hover:text-sky-600 sm:opacity-0 sm:group-hover:opacity-100"
+                            >
+                              <Edit3 className="h-4 w-4" />
+                            </button>
+                            <button type="button" aria-label="Delete todo" onClick={() => void deleteTodo(todo.id)} className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
                       </li>
                     );
                   })}

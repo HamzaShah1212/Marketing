@@ -174,11 +174,30 @@ export default function ClientChatView({
     }
   }
 
+  function messageDate(createdAt: string) {
+    return createdAt.slice(0, 10);
+  }
+
   function isImageAttachment(m: ClientChatMessage) {
     return (
       Boolean(m.attachment_mime?.startsWith("image/")) ||
       /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(m.attachment_name || "")
     );
+  }
+
+  function formatDateSeparator(dateStr: string) {
+    const d = new Date(`${dateStr}T00:00:00`);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return new Intl.DateTimeFormat("en-PK", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(d);
   }
 
   const filteredClients = clients.filter(
@@ -198,18 +217,28 @@ export default function ClientChatView({
               : `No messages yet with ${selectedClient?.name}.`}
           </p>
         ) : (
-          messages.map((m) => {
+          messages.map((m, index) => {
             const isMine = m.sender_id === currentUser.id;
             const hasFile = Boolean(m.attachment_name);
             const isImg = hasFile && isImageAttachment(m);
             const inlineUrl = `/api/client-chat/files/${m.id}?inline=1`;
             const downloadUrl = `/api/client-chat/files/${m.id}`;
+            const curDate = messageDate(m.created_at);
+            const prevDate = index > 0 ? messageDate(messages[index - 1].created_at) : null;
+            const showDateHeader = index === 0 || curDate !== prevDate;
 
             return (
-              <div
-                key={m.id}
-                className={`flex ${isMine ? "justify-end" : "justify-start"}`}
-              >
+              <div key={m.id} className="space-y-3">
+                {showDateHeader && (
+                  <div className="flex justify-center my-2">
+                    <span className="px-3 py-1 rounded-full bg-slate-200/80 text-slate-600 text-[10px] font-bold shadow-2xs">
+                      {formatDateSeparator(curDate)}
+                    </span>
+                  </div>
+                )}
+                <div
+                  className={`flex ${isMine ? "justify-end" : "justify-start"}`}
+                >
                 <div
                   className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm shadow-2xs space-y-1.5 ${
                     isMine
@@ -302,6 +331,7 @@ export default function ClientChatView({
                   </span>
                 </div>
               </div>
+              </div>
             );
           })
         )}
@@ -342,16 +372,23 @@ export default function ClientChatView({
               }}
             />
           </label>
-          <input
-            type="text"
+          <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                const syntheticEvent = { preventDefault: () => {} } as React.FormEvent;
+                void handleSend(syntheticEvent);
+              }
+            }}
+            rows={1}
             placeholder={
               isClient
-                ? "Message your organization Admins..."
-                : `Reply to ${selectedClient?.name}...`
+                ? "Message your organization Admins... (Press Ctrl+Enter to send)"
+                : `Reply to ${selectedClient?.name}... (Press Ctrl+Enter to send)`
             }
-            className="flex-1 px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7]"
+            className="flex-1 px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#0263b7] resize-none min-h-[42px] max-h-32"
           />
           <button
             type="submit"

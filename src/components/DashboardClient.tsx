@@ -70,6 +70,7 @@ import ClientManagementView from "./ClientManagementView";
 import ClientStatusTasksModal from "./ClientStatusTasksModal";
 import MyTodoView from "./MyTodoView";
 import BudgetTrackerView from "./BudgetTrackerView";
+import TodayUpdateView from "./TodayUpdateView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -97,7 +98,8 @@ type ActiveTab =
   | "users"
   | "organizations"
   | "my_todo"
-  | "budget_tracker";
+  | "budget_tracker"
+  | "today_update";
 
 interface AssistantMessage {
   id: string;
@@ -1086,6 +1088,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "task_requests",
       label: isAdmin ? "Client Task Requests" : "Request a Task",
       icon: <ClipboardList className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "today_update",
+      label: "Today Update",
+      icon: <CheckCircle2 className="w-4 h-4" />,
       adminOnly: true,
     },
     {
@@ -2980,6 +2988,15 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
           )}
 
           {activeTab === "my_todo" && <MyTodoView />}
+
+          {activeTab === "today_update" && isAdmin && (
+            <TodayUpdateView
+              tasks={tasks}
+              users={users}
+              projects={projects}
+              onOpenTask={(taskId) => setDetailTaskId(taskId)}
+            />
+          )}
 
           {activeTab === "budget_tracker" && (isAdmin || initialUser.role === "Performance Marketer" || initialUser.role === "Client") && (
             <BudgetTrackerView canManage={isAdmin || initialUser.role === "Performance Marketer"} />

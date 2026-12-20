@@ -204,6 +204,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       title VARCHAR(500) NOT NULL,
       due_date DATE NULL,
       completed_at DATETIME NULL,
+      category VARCHAR(50) DEFAULT 'General',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       INDEX idx_personal_todos_user_date (user_id, due_date, completed_at)
@@ -478,7 +479,11 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute("ALTER TABLE tasks ADD COLUMN completed_at VARCHAR(40)");
   }
 
-  // Safely add source column to existing MySQL tasks table if missing
+  try {
+    await db.execute("SELECT category FROM personal_todos LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE personal_todos ADD COLUMN category VARCHAR(50) DEFAULT 'General'");
+  }
   try {
     await db.execute("SELECT source FROM tasks LIMIT 1");
   } catch {
@@ -612,6 +617,7 @@ async function initTursoSchemaAndSeed(
       title TEXT NOT NULL,
       due_date TEXT,
       completed_at TEXT,
+      category TEXT DEFAULT 'General',
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
@@ -966,8 +972,12 @@ async function initTursoSchemaAndSeed(
     await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INTEGER");
   }
 
+  const todoCols = await db.execute("PRAGMA table_info(personal_todos)");
+  if (!todoCols.rows.some((r: any) => r.name === "category")) {
+    await db.execute("ALTER TABLE personal_todos ADD COLUMN category TEXT DEFAULT 'General'");
+  }
   const chatCols = await db.execute("PRAGMA table_info(chat_messages)");
-  if (!chatCols.rows.some((r) => r.name === "attachment_name")) {
+  if (!chatCols.rows.some((r: any) => r.name === "attachment_name")) {
     await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_name TEXT");
     await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_path TEXT");
     await db.execute("ALTER TABLE chat_messages ADD COLUMN attachment_mime TEXT");

@@ -8,10 +8,20 @@ interface TodoItem {
   title: string;
   due_date: string | null;
   completed_at: string | null;
+  category: string;
   created_at: string;
 }
 
-type TodoFilter = "All" | "Today" | "Upcoming" | "Done";
+type TodoFilter =
+  | "All"
+  | "Today"
+  | "Upcoming"
+  | "Done"
+  | "New lead"
+  | "Lead in discussion"
+  | "Lead proposal"
+  | "Meeting"
+  | "Lead follow up";
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -31,6 +41,7 @@ export default function MyTodoView() {
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [category, setCategory] = useState("General");
   const [filter, setFilter] = useState<TodoFilter>("All");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,12 +71,20 @@ export default function MyTodoView() {
     Today: todos.filter((todo) => !todo.completed_at && todo.due_date === today).length,
     Upcoming: todos.filter((todo) => !todo.completed_at && todo.due_date && todo.due_date > today).length,
     Done: todos.filter((todo) => Boolean(todo.completed_at)).length,
+    "New lead": todos.filter((todo) => todo.category === "New lead").length,
+    "Lead in discussion": todos.filter((todo) => todo.category === "Lead in discussion").length,
+    "Lead proposal": todos.filter((todo) => todo.category === "Lead proposal").length,
+    Meeting: todos.filter((todo) => todo.category === "Meeting").length,
+    "Lead follow up": todos.filter((todo) => todo.category === "Lead follow up").length,
   }), [todos, today]);
 
   const visibleTodos = useMemo(() => todos.filter((todo) => {
     if (filter === "Done") return Boolean(todo.completed_at);
     if (filter === "Today") return !todo.completed_at && todo.due_date === today;
     if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
+    if (["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter)) {
+      return todo.category === filter;
+    }
     return true;
   }), [todos, filter, today]);
 
@@ -93,11 +112,14 @@ export default function MyTodoView() {
     if (!title.trim()) return;
     setSaving(true);
     setError("");
+    const targetCategory = ["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter)
+      ? filter
+      : category;
     try {
       const response = await fetch("/api/personal-todos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), due_date: dueDate || null }),
+        body: JSON.stringify({ title: title.trim(), due_date: dueDate || null, category: targetCategory }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not add todo.");
@@ -139,7 +161,17 @@ export default function MyTodoView() {
     }
   }
 
-  const filterItems: TodoFilter[] = ["All", "Today", "Upcoming", "Done"];
+  const filterItems: TodoFilter[] = [
+    "All",
+    "Today",
+    "Upcoming",
+    "Done",
+    "New lead",
+    "Lead in discussion",
+    "Lead proposal",
+    "Meeting",
+    "Lead follow up",
+  ];
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5">
@@ -156,7 +188,7 @@ export default function MyTodoView() {
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <form onSubmit={addTodo} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_190px_auto]">
+        <form onSubmit={addTodo} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
@@ -166,6 +198,19 @@ export default function MyTodoView() {
             placeholder="What do you need to do?"
             className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
           />
+          <select
+            value={["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter) ? filter : category}
+            onChange={(e) => setCategory(e.target.value)}
+            aria-label="Todo category"
+            className="rounded-xl border border-slate-300 px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 bg-white"
+          >
+            <option value="General">General</option>
+            <option value="New lead">New lead</option>
+            <option value="Lead in discussion">Lead in discussion</option>
+            <option value="Lead proposal">Lead proposal</option>
+            <option value="Meeting">Meeting</option>
+            <option value="Lead follow up">Lead follow up</option>
+          </select>
           <label className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input

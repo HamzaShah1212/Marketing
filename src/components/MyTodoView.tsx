@@ -17,6 +17,8 @@ type TodoFilter =
   | "Today"
   | "Upcoming"
   | "Done"
+  | "General"
+  | "All Leads"
   | "New lead"
   | "Lead in discussion"
   | "Lead proposal"
@@ -42,6 +44,7 @@ export default function MyTodoView() {
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [category, setCategory] = useState("General");
+  const [mainTab, setMainTab] = useState<"mytodo" | "leads">("mytodo");
   const [filter, setFilter] = useState<TodoFilter>("All");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -71,10 +74,12 @@ export default function MyTodoView() {
   }, [loadTodos]);
 
   const counts = useMemo(() => ({
-    All: todos.length,
-    Today: todos.filter((todo) => !todo.completed_at && todo.due_date === today).length,
-    Upcoming: todos.filter((todo) => !todo.completed_at && todo.due_date && todo.due_date > today).length,
-    Done: todos.filter((todo) => Boolean(todo.completed_at)).length,
+    All: todos.filter((t) => !t.category || t.category === "General").length,
+    Today: todos.filter((t) => (!t.category || t.category === "General") && !t.completed_at && t.due_date === today).length,
+    Upcoming: todos.filter((t) => (!t.category || t.category === "General") && !t.completed_at && t.due_date && t.due_date > today).length,
+    Done: todos.filter((t) => (!t.category || t.category === "General") && Boolean(t.completed_at)).length,
+    General: todos.filter((t) => !t.category || t.category === "General").length,
+    "All Leads": todos.filter((t) => t.category && t.category !== "General").length,
     "New lead": todos.filter((todo) => todo.category === "New lead").length,
     "Lead in discussion": todos.filter((todo) => todo.category === "Lead in discussion").length,
     "Lead proposal": todos.filter((todo) => todo.category === "Lead proposal").length,
@@ -83,14 +88,19 @@ export default function MyTodoView() {
   }), [todos, today]);
 
   const visibleTodos = useMemo(() => todos.filter((todo) => {
-    if (filter === "Done") return Boolean(todo.completed_at);
-    if (filter === "Today") return !todo.completed_at && todo.due_date === today;
-    if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
-    if (["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter)) {
+    const isLeadCat = todo.category && todo.category !== "General";
+    if (mainTab === "mytodo") {
+      if (isLeadCat) return false;
+      if (filter === "Done") return Boolean(todo.completed_at);
+      if (filter === "Today") return !todo.completed_at && todo.due_date === today;
+      if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
+      return true;
+    } else {
+      if (!isLeadCat) return false;
+      if (filter === "All Leads") return true;
       return todo.category === filter;
     }
-    return true;
-  }), [todos, filter, today]);
+  }), [todos, mainTab, filter, today]);
 
   const groups = useMemo(() => {
     const grouped = new Map<string, TodoItem[]>();
@@ -188,17 +198,9 @@ export default function MyTodoView() {
     }
   }
 
-  const filterItems: TodoFilter[] = [
-    "All",
-    "Today",
-    "Upcoming",
-    "Done",
-    "New lead",
-    "Lead in discussion",
-    "Lead proposal",
-    "Meeting",
-    "Lead follow up",
-  ];
+  const mytodoFilterItems: TodoFilter[] = ["All", "Today", "Upcoming", "Done"];
+  const leadsFilterItems: TodoFilter[] = ["All Leads", "New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"];
+  const currentFilters = mainTab === "mytodo" ? mytodoFilterItems : leadsFilterItems;
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5">
@@ -214,6 +216,30 @@ export default function MyTodoView() {
 
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
+      {/* Primary Top Tabs: My Todo & Leads */}
+      <div className="flex border-b border-slate-200 gap-6">
+        <button
+          type="button"
+          onClick={() => {
+            setMainTab("mytodo");
+            setFilter("All");
+          }}
+          className={`pb-3 text-sm font-bold transition border-b-2 ${mainTab === "mytodo" ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+        >
+          My Todo ({counts.General})
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMainTab("leads");
+            setFilter("All Leads");
+          }}
+          className={`pb-3 text-sm font-bold transition border-b-2 ${mainTab === "leads" ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
+        >
+          Leads ({counts["All Leads"]})
+        </button>
+      </div>
+
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <form onSubmit={addTodo} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
           <input
@@ -222,11 +248,11 @@ export default function MyTodoView() {
             maxLength={500}
             required
             aria-label="Todo description"
-            placeholder="What do you need to do?"
+            placeholder={mainTab === "leads" ? "What is the lead update?" : "What do you need to do?"}
             className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
           />
           <select
-            value={["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter) ? filter : category}
+            value={mainTab === "leads" && ["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter) ? filter : category}
             onChange={(e) => setCategory(e.target.value)}
             aria-label="Todo category"
             className="rounded-xl border border-slate-300 px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 bg-white"
@@ -249,14 +275,15 @@ export default function MyTodoView() {
             />
           </label>
           <button type="submit" disabled={saving || !title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0871bd] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#055b98] disabled:cursor-not-allowed disabled:opacity-50">
-            <Plus className="h-4 w-4" />{saving ? "Adding..." : "Add Todo"}
+            <Plus className="h-4 w-4" />{saving ? "Adding..." : mainTab === "leads" ? "Add Lead Item" : "Add Todo"}
           </button>
         </form>
       </section>
 
-      <div className="flex flex-wrap gap-2">
-        {filterItems.map((item) => (
-          <button key={item} type="button" onClick={() => setFilter(item)} aria-pressed={filter === item} className={`rounded-full border px-4 py-2 text-xs font-semibold transition ${filter === item ? "border-sky-700 bg-sky-700 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-sky-200 hover:bg-sky-50"}`}>
+      {/* Scrollable / Moveable Horizontal Filter Chips */}
+      <div className="flex overflow-x-auto flex-nowrap gap-2 pb-1 scrollbar-none items-center">
+        {currentFilters.map((item) => (
+          <button key={item} type="button" onClick={() => setFilter(item)} aria-pressed={filter === item} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition ${filter === item ? "border-sky-700 bg-sky-700 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-sky-200 hover:bg-sky-50"}`}>
             {item} <span className={filter === item ? "text-sky-100" : "text-slate-400"}>({counts[item]})</span>
           </button>
         ))}

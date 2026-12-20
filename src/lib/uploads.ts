@@ -1,6 +1,6 @@
 import path from "path";
 
-export type UploadCategory = "chat" | "client-chat" | "projects" | "tasks" | "task-requests" | "client-reports";
+export type UploadCategory = "chat" | "client-chat" | "projects" | "tasks" | "task-requests" | "client-reports" | "employee-files";
 
 export function getUploadDirectory(category: UploadCategory): string {
   return path.join(process.cwd(), "uploads", category);

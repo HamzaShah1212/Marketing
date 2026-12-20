@@ -71,6 +71,7 @@ import ClientStatusTasksModal from "./ClientStatusTasksModal";
 import MyTodoView from "./MyTodoView";
 import BudgetTrackerView from "./BudgetTrackerView";
 import TodayUpdateView from "./TodayUpdateView";
+import EmployeeFilesView from "./EmployeeFilesView";
 
 interface DashboardClientProps {
   initialUser: SessionUser;
@@ -99,7 +100,8 @@ type ActiveTab =
   | "organizations"
   | "my_todo"
   | "budget_tracker"
-  | "today_update";
+  | "today_update"
+  | "employee_files";
 
 interface AssistantMessage {
   id: string;
@@ -1181,6 +1183,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "client_management",
       label: "Client Management",
       icon: <UserPlus className="w-4 h-4" />,
+      adminOnly: true,
+    },
+    {
+      id: "employee_files",
+      label: "All Employee File",
+      icon: <FolderOpen className="w-4 h-4" />,
       adminOnly: true,
     },
     {
@@ -2995,6 +3003,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
               users={users}
               projects={projects}
               onOpenTask={(taskId) => setDetailTaskId(taskId)}
+            />
+          )}
+
+          {activeTab === "employee_files" && isAdmin && (
+            <EmployeeFilesView
+              users={users}
+              canManage={isAdmin}
+              showToast={showToast}
             />
           )}
 

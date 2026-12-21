@@ -13,6 +13,7 @@ import {
   Clock,
 } from "lucide-react";
 import type { TaskDTO, UserDTO, ProjectDTO } from "@/lib/types";
+import { toUtcIsoString } from "@/lib/date-time";
 import { StatusBadge, PriorityBadge } from "./badges";
 
 interface TodayUpdateViewProps {
@@ -33,11 +34,42 @@ function isCompletedTask(task: TaskDTO) {
   return task.status === "Completed" || task.status === "Approved";
 }
 
-function getTaskCompletionDate(task: TaskDTO) {
-  if (task.completed_at) {
-    return task.completed_at.slice(0, 10);
+function getLocalDateKeyFromTimestamp(value: string | null): string | null {
+  if (!value) return null;
+  const parsed = new Date(toUtcIsoString(value));
+  if (Number.isNaN(parsed.getTime())) {
+    return value.slice(0, 10) || null;
   }
-  return null;
+  return localDateKey(parsed);
+}
+
+function formatLocalDateTime(value: string | null): string {
+  if (!value) return "N/A";
+  const parsed = new Date(toUtcIsoString(value));
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString([], {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function isTaskInDateRange(
+  dateKey: string | null,
+  selectedDate: string,
+  rangeMode: "day" | "7days"
+) {
+  if (!dateKey) return false;
+  if (rangeMode === "day") {
+    return dateKey === selectedDate;
+  }
+  const targetDate = new Date(`${selectedDate}T00:00:00`);
+  const start = new Date(targetDate);
+  start.setDate(start.getDate() - 6);
+  const startStr = localDateKey(start);
+  return dateKey >= startStr && dateKey <= selectedDate;
 }
 
 export default function TodayUpdateView({
@@ -47,6 +79,7 @@ export default function TodayUpdateView({
   onOpenTask,
 }: TodayUpdateViewProps) {
   const todayStr = localDateKey();
+  const [activeTab, setActiveTab] = useState<"completed" | "approved">("completed");
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [rangeMode, setRangeMode] = useState<"day" | "7days">("day");
   const [projectFilter, setProjectFilter] = useState("All");
@@ -64,29 +97,30 @@ export default function TodayUpdateView({
         u.role !== "Client"
     );
   }, [users]);
-  const completedTasks = useMemo(() => {
-    const targetDate = new Date(`${selectedDate}T00:00:00`);
-    if (rangeMode === "day") {
-      return tasks.filter((t) => {
-        if (!isCompletedTask(t)) return false;
-        const compDate = getTaskCompletionDate(t);
-        return compDate === selectedDate;
-      });
-    } else {
-      const start = new Date(targetDate);
-      start.setDate(start.getDate() - 6);
-      const startStr = localDateKey(start);
-      return tasks.filter((t) => {
-        if (!isCompletedTask(t)) return false;
-        const compDate = getTaskCompletionDate(t);
-        return compDate !== null && compDate >= startStr && compDate <= selectedDate;
-      });
-    }
+
+  const completedOnDateTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (!isCompletedTask(t)) return false;
+      const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
+      return isTaskInDateRange(compDate, selectedDate, rangeMode);
+    });
   }, [tasks, selectedDate, rangeMode]);
 
+  const approvedOnDateTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (t.status !== "Approved") return false;
+      const appDate = getLocalDateKeyFromTimestamp(t.approved_at || t.completed_at);
+      return isTaskInDateRange(appDate, selectedDate, rangeMode);
+    });
+  }, [tasks, selectedDate, rangeMode]);
+
+  const tabTasks = activeTab === "completed" ? completedOnDateTasks : approvedOnDateTasks;
+
   const filteredTasks = useMemo(() => {
-    return completedTasks.filter((t) => {
-      if (statusFilter !== "All" && t.status !== statusFilter) return false;
+    return tabTasks.filter((t) => {
+      if (activeTab === "completed" && statusFilter !== "All" && t.status !== statusFilter) {
+        return false;
+      }
       if (projectFilter !== "All" && String(t.project_id) !== projectFilter) return false;
       if (employeeFilter !== "All" && String(t.assigned_to) !== employeeFilter) return false;
       if (searchQuery.trim()) {
@@ -98,15 +132,15 @@ export default function TodayUpdateView({
       }
       return true;
     });
-  }, [completedTasks, statusFilter, projectFilter, employeeFilter, searchQuery]);
+  }, [tabTasks, activeTab, statusFilter, projectFilter, employeeFilter, searchQuery]);
 
   const sortedFilteredTasks = useMemo(() => {
     return [...filteredTasks].sort((a, b) => {
-      const da = a.completed_at || "";
-      const db = b.completed_at || "";
+      const da = activeTab === "approved" ? (a.approved_at || a.completed_at || "") : (a.completed_at || "");
+      const db = activeTab === "approved" ? (b.approved_at || b.completed_at || "") : (b.completed_at || "");
       return db.localeCompare(da);
     });
-  }, [filteredTasks]);
+  }, [filteredTasks, activeTab]);
 
   const totalCompleted = filteredTasks.length;
 
@@ -119,14 +153,18 @@ export default function TodayUpdateView({
   const inactiveEmployeesCount = inactiveEmployees.length;
 
   const lateCompletionsCount = filteredTasks.filter((t) => {
-    if (!t.deadline || !t.completed_at) return false;
-    return t.completed_at.slice(0, 10) > t.deadline;
+    const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
+    if (!t.deadline || !compDate) return false;
+    return compDate > t.deadline;
   }).length;
 
   const employeeStats = useMemo(() => {
     return employees.map((emp) => {
       const empTasks = filteredTasks.filter((t) => t.assigned_to === emp.id);
-      const lateCount = empTasks.filter((t) => t.deadline && t.completed_at && t.completed_at.slice(0, 10) > t.deadline).length;
+      const lateCount = empTasks.filter((t) => {
+        const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
+        return Boolean(t.deadline && compDate && compDate > t.deadline);
+      }).length;
       return {
         employee: emp,
         tasks: empTasks,
@@ -157,9 +195,10 @@ export default function TodayUpdateView({
   }
 
   function handleExportCSV() {
-    const headers = ["Task ID", "Title", "Project", "Assigned To", "Priority", "Status", "Deadline", "Completed At", "Completion Status"];
+    const headers = ["Task ID", "Title", "Project", "Assigned To", "Priority", "Status", "Deadline", "Completed At", "Approved At", "Completion Status"];
     const rows = filteredTasks.map((t) => {
-      const isLate = t.deadline && t.completed_at && t.completed_at.slice(0, 10) > t.deadline;
+      const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
+      const isLate = Boolean(t.deadline && compDate && compDate > t.deadline);
       return [
         t.id,
         `"${t.title.replace(/"/g, '""')}"`,
@@ -168,7 +207,8 @@ export default function TodayUpdateView({
         t.priority,
         t.status,
         t.deadline || "",
-        t.completed_at || "",
+        formatLocalDateTime(t.completed_at),
+        formatLocalDateTime(t.approved_at),
         isLate ? "Late" : "On Time",
       ];
     });
@@ -177,7 +217,7 @@ export default function TodayUpdateView({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `today_update_${selectedDate}.csv`);
+    link.setAttribute("download", `${activeTab === "completed" ? "today_completed" : "approved_tasks"}_${selectedDate}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -218,6 +258,45 @@ export default function TodayUpdateView({
               Export CSV
             </button>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setActiveTab("completed")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              activeTab === "completed"
+                ? "bg-[#0263b7] text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+            }`}
+          >
+            <span>Today Completed</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                activeTab === "completed" ? "bg-white/20 text-white" : "bg-white text-slate-700"
+              }`}
+            >
+              {completedOnDateTasks.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("approved")}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+              activeTab === "approved"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+            }`}
+          >
+            <span>Approved</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                activeTab === "approved" ? "bg-white/20 text-white" : "bg-white text-slate-700"
+              }`}
+            >
+              {approvedOnDateTasks.length}
+            </span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
@@ -265,7 +344,9 @@ export default function TodayUpdateView({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Tasks Completed</p>
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
+              {activeTab === "completed" ? "Tasks Completed" : "Tasks Approved"}
+            </p>
             <h3 className="text-2xl font-extrabold text-slate-900 mt-1">{totalCompleted}</h3>
           </div>
           <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -359,30 +440,32 @@ export default function TodayUpdateView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-          <span className="text-xs font-bold text-slate-600 mr-1">Status Filter:</span>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("All")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "All" ? "bg-[#0263b7] text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
-          >
-            All ({completedTasks.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("Completed")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "Completed" ? "bg-amber-600 text-white shadow-xs" : "bg-amber-50 text-amber-700 hover:bg-amber-100"}`}
-          >
-            Completed / Awaiting Approval ({completedTasks.filter(t => t.status === "Completed").length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("Approved")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "Approved" ? "bg-emerald-600 text-white shadow-xs" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
-          >
-            Approved ({completedTasks.filter(t => t.status === "Approved").length})
-          </button>
-        </div>
+        {activeTab === "completed" && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+            <span className="text-xs font-bold text-slate-600 mr-1">Status Filter:</span>
+            <button
+              type="button"
+              onClick={() => setStatusFilter("All")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "All" ? "bg-[#0263b7] text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+            >
+              All ({completedOnDateTasks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter("Completed")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "Completed" ? "bg-amber-600 text-white shadow-xs" : "bg-amber-50 text-amber-700 hover:bg-amber-100"}`}
+            >
+              Awaiting Approval ({completedOnDateTasks.filter(t => t.status === "Completed").length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatusFilter("Approved")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "Approved" ? "bg-emerald-600 text-white shadow-xs" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+            >
+              Approved ({completedOnDateTasks.filter(t => t.status === "Approved").length})
+            </button>
+          </div>
+        )}
       </div>
 
       {viewMode === "employee" ? (
@@ -395,7 +478,9 @@ export default function TodayUpdateView({
 
             {activeEmployeeStats.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
-                No tasks completed by any employee on this date/period.
+                {activeTab === "completed"
+                  ? "No tasks completed by any employee on this date/period."
+                  : "No tasks approved on this date/period."}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -417,7 +502,7 @@ export default function TodayUpdateView({
                           </div>
                         </div>
                         <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold">
-                          {completedCount} completed
+                          {completedCount} {activeTab === "completed" ? "completed" : "approved"}
                         </span>
                       </div>
 
@@ -442,13 +527,16 @@ export default function TodayUpdateView({
                         onClick={() => setExpandedEmployeeId(isExpanded ? null : employee.id)}
                         className="w-full py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition flex items-center justify-center gap-1.5"
                       >
-                        {isExpanded ? "Hide Tasks" : `View Completed Tasks (${empTasks.length})`}
+                        {isExpanded
+                          ? "Hide Tasks"
+                          : `View ${activeTab === "completed" ? "Completed" : "Approved"} Tasks (${empTasks.length})`}
                       </button>
 
                       {isExpanded && (
                         <div className="pt-3 border-t border-slate-100 space-y-2.5">
                           {empTasks.map((t) => {
-                            const isLate = t.deadline && t.completed_at && t.completed_at.slice(0, 10) > t.deadline;
+                            const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
+                            const isLate = Boolean(t.deadline && compDate && compDate > t.deadline);
                             return (
                               <div
                                 key={t.id}
@@ -457,16 +545,25 @@ export default function TodayUpdateView({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <p className="text-xs font-bold text-slate-900">{t.title}</p>
-                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isLate ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>
-                                    {isLate ? "Late" : "On Time"}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <StatusBadge status={t.status} />
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isLate ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>
+                                      {isLate ? "Late" : "On Time"}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                                   <span>Project: <strong className="text-slate-700">{t.project_name || "General"}</strong></span>
                                   <span>•</span>
                                   <PriorityBadge priority={t.priority} />
                                   <span>•</span>
-                                  <span>Completed: {t.completed_at || "N/A"}</span>
+                                  <span>Completed: {formatLocalDateTime(t.completed_at)}</span>
+                                  {t.approved_at && (
+                                    <>
+                                      <span>•</span>
+                                      <span className="text-emerald-700 font-medium">Approved: {formatLocalDateTime(t.approved_at)}</span>
+                                    </>
+                                  )}
                                   {t.file_count > 0 && (
                                     <>
                                       <span>•</span>
@@ -516,13 +613,17 @@ export default function TodayUpdateView({
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
           <div className="bg-[#0263b7] px-5 py-3.5 text-white flex items-center justify-between">
-            <h2 className="text-sm font-bold">Completed Tasks ({filteredTasks.length})</h2>
+            <h2 className="text-sm font-bold">
+              {activeTab === "completed" ? "Completed Tasks" : "Approved Tasks"} ({filteredTasks.length})
+            </h2>
             <span className="text-xs text-sky-100">Showing filtered results</span>
           </div>
 
           {sortedFilteredTasks.length === 0 ? (
             <div className="p-12 text-center text-xs text-slate-500">
-              No completed tasks found for the selected filters.
+              {activeTab === "completed"
+                ? "No completed tasks found for the selected filters."
+                : "No approved tasks found for the selected filters."}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -536,12 +637,14 @@ export default function TodayUpdateView({
                     <th className="px-5 py-3">Status</th>
                     <th className="px-5 py-3">Deadline</th>
                     <th className="px-5 py-3">Completed At</th>
+                    <th className="px-5 py-3">Approved At</th>
                     <th className="px-5 py-3">Performance</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {sortedFilteredTasks.map((t) => {
-                    const isLate = t.deadline && t.completed_at && t.completed_at.slice(0, 10) > t.deadline;
+                    const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
+                    const isLate = Boolean(t.deadline && compDate && compDate > t.deadline);
                     return (
                       <tr
                         key={t.id}
@@ -554,7 +657,8 @@ export default function TodayUpdateView({
                         <td className="px-5 py-3.5"><PriorityBadge priority={t.priority} /></td>
                         <td className="px-5 py-3.5"><StatusBadge status={t.status} /></td>
                         <td className="px-5 py-3.5 text-slate-500">{t.deadline || "None"}</td>
-                        <td className="px-5 py-3.5 text-slate-500">{t.completed_at || "N/A"}</td>
+                        <td className="px-5 py-3.5 text-slate-500">{formatLocalDateTime(t.completed_at)}</td>
+                        <td className="px-5 py-3.5 text-slate-500">{formatLocalDateTime(t.approved_at)}</td>
                         <td className="px-5 py-3.5">
                           <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${isLate ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>
                             {isLate ? "Late" : "On Time"}

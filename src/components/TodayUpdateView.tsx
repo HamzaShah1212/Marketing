@@ -51,6 +51,7 @@ export default function TodayUpdateView({
   const [rangeMode, setRangeMode] = useState<"day" | "7days">("day");
   const [projectFilter, setProjectFilter] = useState("All");
   const [employeeFilter, setEmployeeFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState<"All" | "Completed" | "Approved">("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"employee" | "table">("employee");
   const [expandedEmployeeId, setExpandedEmployeeId] = useState<number | null>(null);
@@ -85,6 +86,7 @@ export default function TodayUpdateView({
 
   const filteredTasks = useMemo(() => {
     return completedTasks.filter((t) => {
+      if (statusFilter !== "All" && t.status !== statusFilter) return false;
       if (projectFilter !== "All" && String(t.project_id) !== projectFilter) return false;
       if (employeeFilter !== "All" && String(t.assigned_to) !== employeeFilter) return false;
       if (searchQuery.trim()) {
@@ -96,7 +98,15 @@ export default function TodayUpdateView({
       }
       return true;
     });
-  }, [completedTasks, projectFilter, employeeFilter, searchQuery]);
+  }, [completedTasks, statusFilter, projectFilter, employeeFilter, searchQuery]);
+
+  const sortedFilteredTasks = useMemo(() => {
+    return [...filteredTasks].sort((a, b) => {
+      const da = a.completed_at || "";
+      const db = b.completed_at || "";
+      return db.localeCompare(da);
+    });
+  }, [filteredTasks]);
 
   const totalCompleted = filteredTasks.length;
 
@@ -294,56 +304,83 @@ export default function TodayUpdateView({
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search tasks, projects, employees..."
-              className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-xs outline-none focus:border-[#0263b7]"
-            />
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tasks, projects, employees..."
+                className="w-full rounded-xl border border-slate-300 py-2.5 pl-9 pr-3 text-xs outline-none focus:border-[#0263b7]"
+              />
+            </div>
+
+            <select
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs bg-white font-semibold text-slate-700 outline-none"
+            >
+              <option value="All">All Projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={String(p.id)}>{p.name}</option>
+              ))}
+            </select>
+
+            <select
+              value={employeeFilter}
+              onChange={(e) => setEmployeeFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs bg-white font-semibold text-slate-700 outline-none"
+            >
+              <option value="All">All Employees</option>
+              {employees.map((u) => (
+                <option key={u.id} value={String(u.id)}>{u.name}</option>
+              ))}
+            </select>
           </div>
 
-          <select
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs bg-white font-semibold text-slate-700 outline-none"
-          >
-            <option value="All">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={String(p.id)}>{p.name}</option>
-            ))}
-          </select>
-
-          <select
-            value={employeeFilter}
-            onChange={(e) => setEmployeeFilter(e.target.value)}
-            className="rounded-xl border border-slate-300 px-3 py-2.5 text-xs bg-white font-semibold text-slate-700 outline-none"
-          >
-            <option value="All">All Employees</option>
-            {employees.map((u) => (
-              <option key={u.id} value={String(u.id)}>{u.name}</option>
-            ))}
-          </select>
+          <div className="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-50">
+            <button
+              type="button"
+              onClick={() => setViewMode("employee")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${viewMode === "employee" ? "bg-[#0263b7] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+            >
+              By Employee
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${viewMode === "table" ? "bg-[#0263b7] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+            >
+              All Tasks Table
+            </button>
+          </div>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 p-1 bg-slate-50">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+          <span className="text-xs font-bold text-slate-600 mr-1">Status Filter:</span>
           <button
             type="button"
-            onClick={() => setViewMode("employee")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${viewMode === "employee" ? "bg-[#0263b7] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+            onClick={() => setStatusFilter("All")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "All" ? "bg-[#0263b7] text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
           >
-            By Employee
+            All ({completedTasks.length})
           </button>
           <button
             type="button"
-            onClick={() => setViewMode("table")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${viewMode === "table" ? "bg-[#0263b7] text-white shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+            onClick={() => setStatusFilter("Completed")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "Completed" ? "bg-amber-600 text-white shadow-xs" : "bg-amber-50 text-amber-700 hover:bg-amber-100"}`}
           >
-            All Tasks Table
+            Completed / Awaiting Approval ({completedTasks.filter(t => t.status === "Completed").length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("Approved")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${statusFilter === "Approved" ? "bg-emerald-600 text-white shadow-xs" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
+          >
+            Approved ({completedTasks.filter(t => t.status === "Approved").length})
           </button>
         </div>
       </div>
@@ -483,7 +520,7 @@ export default function TodayUpdateView({
             <span className="text-xs text-sky-100">Showing filtered results</span>
           </div>
 
-          {filteredTasks.length === 0 ? (
+          {sortedFilteredTasks.length === 0 ? (
             <div className="p-12 text-center text-xs text-slate-500">
               No completed tasks found for the selected filters.
             </div>
@@ -503,7 +540,7 @@ export default function TodayUpdateView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredTasks.map((t) => {
+                  {sortedFilteredTasks.map((t) => {
                     const isLate = t.deadline && t.completed_at && t.completed_at.slice(0, 10) > t.deadline;
                     return (
                       <tr

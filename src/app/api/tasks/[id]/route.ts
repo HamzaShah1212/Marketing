@@ -252,7 +252,7 @@ export async function PATCH(
       sql: `UPDATE tasks
             SET status = ?, approved_by = ?, approved_at = datetime('now'),
                 completed_at = CASE
-                  WHEN ? = 'Approved' THEN COALESCE(completed_at, datetime('now'))
+                  WHEN ? = 'Approved' THEN completed_at
                   ELSE NULL
                 END
             WHERE id = ?`,
@@ -370,7 +370,8 @@ export async function PATCH(
               assigned_by = CASE WHEN ? = 1 THEN ? ELSE assigned_by END,
               priority = ?, status = ?, deadline = ?,
               completed_at = CASE
-                WHEN ? IN ('Completed', 'Approved') THEN COALESCE(completed_at, datetime('now'))
+                WHEN ? = 'Completed' THEN COALESCE(completed_at, datetime('now'))
+                WHEN ? = 'Approved' THEN completed_at
                 ELSE NULL
               END
           WHERE id = ?`,
@@ -384,6 +385,7 @@ export async function PATCH(
       priority,
       status,
       deadline,
+      status,
       status,
       taskId,
     ],

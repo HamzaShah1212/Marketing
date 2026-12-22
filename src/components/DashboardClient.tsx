@@ -2037,7 +2037,9 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                   >
                                     <Eye className="w-3.5 h-3.5" />
                                   </button>
-                                  {isAdmin && (
+                                  {(isAdmin ||
+                                    initialUser.role ===
+                                      "Social Media Manager") && (
                                     <>
                                       {t.status !== "Approved" && (
                                         <button
@@ -2071,14 +2073,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                       >
                                         <Edit3 className="w-3.5 h-3.5" />
                                       </button>
-                                      <button
-                                        onClick={() => handleDeleteTask(t.id)}
-                                        title="Delete"
-                                        className="p-1.5 rounded bg-slate-100 text-rose-600 hover:bg-rose-100 cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
                                     </>
+                                  )}
+                                  {isAdmin && (
+                                    <button
+                                      onClick={() => handleDeleteTask(t.id)}
+                                      title="Delete"
+                                      className="p-1.5 rounded bg-slate-100 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
                                   )}
                                 </div>
                               </td>

@@ -268,7 +268,8 @@ export default function TaskDetailModal({
             {/* Role Actions */}
             <div className="flex flex-wrap items-center justify-between gap-3 bg-indigo-50/60 border border-indigo-100 rounded-xl p-4">
               {currentUserRole === "Admin" ||
-              currentUserRole === "SuperAdmin" ? (
+              currentUserRole === "SuperAdmin" ||
+              currentUserRole === "Social Media Manager" ? (
                 <>
                   <div>
                     <p className="text-sm font-semibold text-slate-800">

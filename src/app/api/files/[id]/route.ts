@@ -5,6 +5,7 @@ import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadPath } from "@/lib/uploads";
 import { clientCanAccessTask } from "@/lib/client-access";
+import { isTaskManagerRole } from "@/lib/types";
 
 export async function GET(
   req: NextRequest,
@@ -39,13 +40,13 @@ export async function GET(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const isAdminOrSuper =
-    session.role === "Admin" || session.role === "SuperAdmin";
-  if (!isAdminOrSuper && session.role !== "Client" && Number(fileRow.assigned_to) !== session.id) {
+  const isTaskManager = isTaskManagerRole(session.role);
+  if (!isTaskManager && session.role !== "Client" && Number(fileRow.assigned_to) !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (
-    session.role === "Admin" &&
+    session.role !== "SuperAdmin" &&
+    isTaskManager &&
     session.organization_id &&
     Number(fileRow.organization_id) !== session.organization_id
   ) {

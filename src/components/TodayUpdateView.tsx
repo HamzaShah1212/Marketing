@@ -72,6 +72,14 @@ function isTaskInDateRange(
   return dateKey >= startStr && dateKey <= selectedDate;
 }
 
+function isPreviousDayApproval(task: TaskDTO): boolean {
+  const compDate = getLocalDateKeyFromTimestamp(task.completed_at);
+  const appDate = getLocalDateKeyFromTimestamp(task.approved_at || task.completed_at);
+  if (!compDate) return true;
+  if (!appDate) return false;
+  return compDate < appDate;
+}
+
 export default function TodayUpdateView({
   tasks,
   users,
@@ -85,6 +93,7 @@ export default function TodayUpdateView({
   const [projectFilter, setProjectFilter] = useState("All");
   const [employeeFilter, setEmployeeFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"All" | "Completed" | "Approved">("All");
+  const [approvedOriginFilter, setApprovedOriginFilter] = useState<"All" | "SameDay" | "PreviousDays">("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"employee" | "table">("employee");
   const [expandedEmployeeId, setExpandedEmployeeId] = useState<number | null>(null);
@@ -121,6 +130,11 @@ export default function TodayUpdateView({
       if (activeTab === "completed" && statusFilter !== "All" && t.status !== statusFilter) {
         return false;
       }
+      if (activeTab === "approved" && approvedOriginFilter !== "All") {
+        const isPrev = isPreviousDayApproval(t);
+        if (approvedOriginFilter === "SameDay" && isPrev) return false;
+        if (approvedOriginFilter === "PreviousDays" && !isPrev) return false;
+      }
       if (projectFilter !== "All" && String(t.project_id) !== projectFilter) return false;
       if (employeeFilter !== "All" && String(t.assigned_to) !== employeeFilter) return false;
       if (searchQuery.trim()) {
@@ -132,7 +146,7 @@ export default function TodayUpdateView({
       }
       return true;
     });
-  }, [tabTasks, activeTab, statusFilter, projectFilter, employeeFilter, searchQuery]);
+  }, [tabTasks, activeTab, statusFilter, approvedOriginFilter, projectFilter, employeeFilter, searchQuery]);
 
   const sortedFilteredTasks = useMemo(() => {
     return [...filteredTasks].sort((a, b) => {
@@ -440,6 +454,33 @@ export default function TodayUpdateView({
           </div>
         </div>
 
+        {activeTab === "approved" && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+            <span className="text-xs font-bold text-slate-600 mr-1">Completion Day:</span>
+            <button
+              type="button"
+              onClick={() => setApprovedOriginFilter("All")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${approvedOriginFilter === "All" ? "bg-emerald-600 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+            >
+              All Approved ({approvedOnDateTasks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setApprovedOriginFilter("SameDay")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${approvedOriginFilter === "SameDay" ? "bg-[#0263b7] text-white shadow-xs" : "bg-blue-50 text-[#0263b7] hover:bg-blue-100"}`}
+            >
+              Completed Same Day ({approvedOnDateTasks.filter(t => !isPreviousDayApproval(t)).length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setApprovedOriginFilter("PreviousDays")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition ${approvedOriginFilter === "PreviousDays" ? "bg-indigo-600 text-white shadow-xs" : "bg-indigo-50 text-indigo-700 hover:bg-indigo-100"}`}
+            >
+              From Previous Days ({approvedOnDateTasks.filter(t => isPreviousDayApproval(t)).length})
+            </button>
+          </div>
+        )}
+
         {activeTab === "completed" && (
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
             <span className="text-xs font-bold text-slate-600 mr-1">Status Filter:</span>
@@ -537,6 +578,7 @@ export default function TodayUpdateView({
                           {empTasks.map((t) => {
                             const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
                             const isLate = Boolean(t.deadline && compDate && compDate > t.deadline);
+                            const isPrevDay = activeTab === "approved" && isPreviousDayApproval(t);
                             return (
                               <div
                                 key={t.id}
@@ -545,7 +587,12 @@ export default function TodayUpdateView({
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <p className="text-xs font-bold text-slate-900">{t.title}</p>
-                                  <div className="flex items-center gap-1.5 shrink-0">
+                                  <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                                    {isPrevDay && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">
+                                        {compDate ? `Completed ${compDate}` : "Previous Day"}
+                                      </span>
+                                    )}
                                     <StatusBadge status={t.status} />
                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isLate ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>
                                       {isLate ? "Late" : "On Time"}
@@ -645,13 +692,23 @@ export default function TodayUpdateView({
                   {sortedFilteredTasks.map((t) => {
                     const compDate = getLocalDateKeyFromTimestamp(t.completed_at);
                     const isLate = Boolean(t.deadline && compDate && compDate > t.deadline);
+                    const isPrevDay = activeTab === "approved" && isPreviousDayApproval(t);
                     return (
                       <tr
                         key={t.id}
                         onClick={() => onOpenTask(t.id)}
                         className="hover:bg-slate-50 cursor-pointer transition"
                       >
-                        <td className="px-5 py-3.5 font-semibold text-slate-900">{t.title}</td>
+                        <td className="px-5 py-3.5 font-semibold text-slate-900">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{t.title}</span>
+                            {isPrevDay && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">
+                                {compDate ? `Completed ${compDate}` : "Previous Day"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td className="px-5 py-3.5 text-slate-600">{t.project_name || "General"}</td>
                         <td className="px-5 py-3.5 text-slate-600 font-medium">{t.assignee_name || "Unassigned"}</td>
                         <td className="px-5 py-3.5"><PriorityBadge priority={t.priority} /></td>

@@ -749,7 +749,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
-      if (t.project_id !== null && !activeProjectIds.has(t.project_id)) return false;
+      if (t.project_id === null || !activeProjectIds.has(t.project_id)) return false;
       if (orgFilter !== "All" && String(t.organization_id) !== orgFilter)
         return false;
       if (statusFilter !== "All" && t.status !== statusFilter) return false;

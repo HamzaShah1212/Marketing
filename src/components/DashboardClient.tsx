@@ -742,8 +742,14 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     };
   }, [projects.length, tasks, todayStr, users.length]);
 
+  const inactiveProjectIds = useMemo(
+    () => new Set(projects.filter((project) => project.status === "On Hold" || project.status === "Offboarded").map((project) => project.id)),
+    [projects]
+  );
+
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
+      if (t.project_id !== null && inactiveProjectIds.has(t.project_id)) return false;
       if (orgFilter !== "All" && String(t.organization_id) !== orgFilter)
         return false;
       if (statusFilter !== "All" && t.status !== statusFilter) return false;
@@ -789,6 +795,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     });
   }, [
     assigneeFilter,
+    inactiveProjectIds,
     orgFilter,
     priorityFilter,
     projectFilter,

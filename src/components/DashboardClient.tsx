@@ -747,6 +747,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     [projects]
   );
 
+  useEffect(() => {
+    if (projectFilter !== "All" && !activeProjectIds.has(Number(projectFilter))) {
+      setProjectFilter("All");
+    }
+  }, [activeProjectIds, projectFilter]);
+
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
       if (t.project_id === null || !activeProjectIds.has(t.project_id)) return false;
@@ -1828,7 +1834,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
                   >
                     <option value="All">All Projects</option>
-                    {projects.map((p) => (
+                    {projects.filter((p) => activeProjectIds.has(p.id)).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>

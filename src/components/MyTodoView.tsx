@@ -206,7 +206,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           title: title.trim(),
           due_date: dueDate || null,
           category: targetCategory,
-          mentioned_user_id: (mainTab === "leads" || mainTab === "important") && mentionedUserId ? Number(mentionedUserId) : null,
+          mentioned_user_id: mainTab === "important" && mentionedUserId ? Number(mentionedUserId) : null,
         }),
       });
       const data = await response.json();
@@ -262,7 +262,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           title: editTitle.trim(),
           category: editCategory,
           due_date: editDueDate || null,
-          ...(mainTab === "leads" || mainTab === "important"
+          ...(mainTab === "important"
             ? { mentioned_user_id: editMentionedUserId ? Number(editMentionedUserId) : null }
             : {}),
         }),
@@ -278,7 +278,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
 
   const mytodoFilterItems: TodoFilter[] = ["All", "Today", "Upcoming", "Done"];
   const leadsFilterItems: TodoFilter[] = ["All Leads", "New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"];
-  const currentFilters = mainTab === "mytodo" ? mytodoFilterItems : leadsFilterItems;
+  const currentFilters = mainTab === "leads" ? leadsFilterItems : mytodoFilterItems;
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5">
@@ -362,7 +362,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           onSubmit={addTodo}
           className={`grid gap-3 ${
             mainTab === "leads"
-              ? "md:grid-cols-[minmax(0,1fr)_165px_175px_165px_auto]"
+              ? "md:grid-cols-[minmax(0,1fr)_180px_170px_auto]"
               : mainTab === "important"
                 ? "md:grid-cols-[minmax(0,1fr)_190px_170px_auto]"
                 : "md:grid-cols-[minmax(0,1fr)_180px_auto]"
@@ -376,9 +376,9 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
             aria-label={mainTab === "leads" ? "Lead description" : mainTab === "important" ? "Important task description" : "Todo description"}
             placeholder={
               mainTab === "leads"
-                ? "Add lead note (or @Name to mention)..."
+                ? "What is the lead update?"
                 : mainTab === "important"
-                  ? "Add important task (or @Name to mention)..."
+                  ? "Add important discussion, note, or task (or @Name to mention)..."
                   : "What do you need to do?"
             }
             className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
@@ -397,7 +397,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
               ))}
             </select>
           )}
-          {(mainTab === "leads" || mainTab === "important") && (
+          {mainTab === "important" && (
             <select
               value={mentionedUserId}
               onChange={(e) => setMentionedUserId(e.target.value)}
@@ -486,7 +486,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                                 ))}
                               </select>
                             )}
-                            {(mainTab === "leads" || mainTab === "important") && (
+                            {mainTab === "important" && (
                               <select
                                 value={editMentionedUserId}
                                 onChange={(e) => setEditMentionedUserId(e.target.value)}

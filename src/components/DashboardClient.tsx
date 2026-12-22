@@ -576,6 +576,32 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     });
   }
 
+  async function handleProjectStatusChange(project: ProjectDTO, status: ProjectStatus) {
+    const res = await fetch("/api/projects", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: project.id,
+        name: project.name,
+        description: project.description || "",
+        scope_summary: project.scope_summary || "",
+        scope_details: project.scope_details || "",
+        instagram_url: project.instagram_url || "",
+        facebook_url: project.facebook_url || "",
+        youtube_url: project.youtube_url || "",
+        tiktok_url: project.tiktok_url || "",
+        status,
+      }),
+    });
+    if (res.ok) {
+      showToast(`${project.name} moved to ${status}.`);
+      await fetchAll();
+    } else {
+      const data = await res.json();
+      showToast(data.error || "Unable to update project status.");
+    }
+  }
+
   function cancelProjectEdit() {
     setEditingProject(null);
     setNewProjectName("");
@@ -2776,6 +2802,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                   <thead>
                     <tr className="bg-[#0263b7] text-white font-bold uppercase tracking-wider">
                       <th className="px-4 py-3">Name</th>
+                      <th className="px-4 py-3">Project Status</th>
                       <th className="px-4 py-3">Task Status</th>
                       <th className="px-4 py-3">Admins Who Assigned Tasks</th>
                       <th className="px-4 py-3">Users Working on This Project</th>
@@ -2829,6 +2856,18 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3 font-semibold text-slate-900">
                           {p.name}
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            value={p.status || "Active"}
+                            onChange={(event) => void handleProjectStatusChange(p, event.target.value as ProjectStatus)}
+                            aria-label={`Change status for ${p.name}`}
+                            className="min-w-36 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 outline-none focus:border-sky-500"
+                          >
+                            <option value="Active">Active Project</option>
+                            <option value="On Hold">On Hold Project</option>
+                            <option value="Offboarded">Offboarded Project</option>
+                          </select>
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           <div className="min-w-40">
@@ -3002,7 +3041,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     {visibleProjects.length === 0 && (
                       <tr>
                         <td
-                          colSpan={9}
+                          colSpan={10}
                           className="px-4 py-8 text-center text-slate-500"
                         >
                           No projects match your search.

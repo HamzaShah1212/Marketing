@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 
+const TODO_STATUSES = new Set(["Pending", "In Progress", "Paused", "Done"]);
+
 function validDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -18,7 +20,7 @@ export async function GET() {
   const [result, usersRes] = await Promise.all([
     db.execute({
       sql: `SELECT pt.id, pt.user_id, pt.title, pt.due_date, pt.completed_at, pt.category,
-                   pt.mentioned_user_id, pt.created_at,
+                   pt.status, pt.mentioned_user_id, pt.created_at,
                    owner.name AS owner_name,
                    mentioned.name AS mentioned_user_name
             FROM personal_todos pt
@@ -48,6 +50,11 @@ export async function GET() {
       due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
       completed_at: row.completed_at ? String(row.completed_at) : null,
       category: row.category ? String(row.category) : "General",
+      status: row.completed_at
+        ? "Done"
+        : row.status && TODO_STATUSES.has(String(row.status))
+          ? String(row.status)
+          : "Pending",
       mentioned_user_id: row.mentioned_user_id ? Number(row.mentioned_user_id) : null,
       mentioned_user_name: row.mentioned_user_name ? String(row.mentioned_user_name) : null,
       created_at: String(row.created_at),
@@ -112,6 +119,7 @@ export async function POST(req: NextRequest) {
     const title = String(body.title || "").trim();
     const dueDate = body.due_date ? String(body.due_date) : null;
     const category = String(body.category || "General").trim();
+    const status = body.status && TODO_STATUSES.has(String(body.status)) ? String(body.status) : "Pending";
     if (!title) return NextResponse.json({ error: "Todo title is required." }, { status: 400 });
     if (title.length > 500) return NextResponse.json({ error: "Todo title must be 500 characters or fewer." }, { status: 400 });
     if (dueDate && !validDate(dueDate)) return NextResponse.json({ error: "Enter a valid due date." }, { status: 400 });
@@ -120,8 +128,8 @@ export async function POST(req: NextRequest) {
     const mentionedUserId = await resolveMentionedUserId(db, body.mentioned_user_id, title, session);
 
     const result = await db.execute({
-      sql: "INSERT INTO personal_todos (user_id, title, due_date, category, mentioned_user_id) VALUES (?, ?, ?, ?, ?)",
-      args: [session.id, title, dueDate, category, mentionedUserId],
+      sql: "INSERT INTO personal_todos (user_id, title, due_date, category, status, mentioned_user_id) VALUES (?, ?, ?, ?, ?, ?)",
+      args: [session.id, title, dueDate, category, status, mentionedUserId],
     });
 
     if (mentionedUserId && mentionedUserId !== session.id) {
@@ -144,6 +152,7 @@ export async function POST(req: NextRequest) {
         due_date: dueDate,
         completed_at: null,
         category,
+        status,
         mentioned_user_id: mentionedUserId,
       },
     }, { status: 201 });
@@ -176,9 +185,24 @@ export async function PATCH(req: NextRequest) {
       }
       await db.execute({
         sql: `UPDATE personal_todos
-              SET completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
+              SET status = ?,
+                  completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END
               WHERE id = ? AND (user_id = ? OR mentioned_user_id = ?)`,
-        args: [body.completed ? 1 : 0, id, session.id, session.id],
+        args: [body.completed ? "Done" : "Pending", body.completed ? 1 : 0, id, session.id, session.id],
+      });
+    }
+
+    if (body.status !== undefined) {
+      const nextStatus = String(body.status);
+      if (!TODO_STATUSES.has(nextStatus)) {
+        return NextResponse.json({ error: "Invalid todo status." }, { status: 400 });
+      }
+      await db.execute({
+        sql: `UPDATE personal_todos
+              SET status = ?,
+                  completed_at = CASE WHEN ? = 'Done' THEN COALESCE(completed_at, CURRENT_TIMESTAMP) ELSE NULL END
+              WHERE id = ? AND (user_id = ? OR mentioned_user_id = ?)`,
+        args: [nextStatus, nextStatus, id, session.id, session.id],
       });
     }
 

@@ -11,6 +11,9 @@ const LEAD_STAGES = [
   "Lead follow up",
 ] as const;
 
+const TODO_STATUS_OPTIONS = ["Pending", "In Progress", "Paused", "Done"] as const;
+type TodoStatusOption = (typeof TODO_STATUS_OPTIONS)[number];
+
 interface TodoItem {
   id: number;
   user_id?: number;
@@ -19,6 +22,7 @@ interface TodoItem {
   due_date: string | null;
   completed_at: string | null;
   category: string;
+  status?: TodoStatusOption;
   mentioned_user_id?: number | null;
   mentioned_user_name?: string | null;
   created_at: string;
@@ -39,6 +43,9 @@ type TodoFilter =
   | "All"
   | "Today"
   | "Upcoming"
+  | "Pending"
+  | "In Progress"
+  | "Paused"
   | "Done"
   | "General"
   | "All Leads"
@@ -47,6 +54,19 @@ type TodoFilter =
   | "Lead proposal"
   | "Meeting"
   | "Lead follow up";
+
+function getEffectiveStatus(todo: TodoItem): TodoStatusOption {
+  if (todo.completed_at) return "Done";
+  if (todo.status && TODO_STATUS_OPTIONS.includes(todo.status)) return todo.status;
+  return "Pending";
+}
+
+function statusSelectStyle(status: TodoStatusOption): string {
+  if (status === "Done") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "In Progress") return "border-sky-200 bg-sky-50 text-sky-700";
+  if (status === "Paused") return "border-amber-200 bg-amber-50 text-amber-700";
+  return "border-slate-200 bg-slate-50 text-slate-700";
+}
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -132,6 +152,9 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
       All: todos.filter(tabMatcher).length,
       Today: todos.filter((t) => tabMatcher(t) && !t.completed_at && t.due_date === today).length,
       Upcoming: todos.filter((t) => tabMatcher(t) && !t.completed_at && t.due_date && t.due_date > today).length,
+      Pending: todos.filter((t) => tabMatcher(t) && getEffectiveStatus(t) === "Pending").length,
+      "In Progress": todos.filter((t) => tabMatcher(t) && getEffectiveStatus(t) === "In Progress").length,
+      Paused: todos.filter((t) => tabMatcher(t) && getEffectiveStatus(t) === "Paused").length,
       Done: todos.filter((t) => tabMatcher(t) && Boolean(t.completed_at)).length,
       General: todos.filter(isGeneral).length,
       Important: todos.filter(isImportant).length,
@@ -150,12 +173,18 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
     if (mainTab === "mytodo") {
       if (isLeadCat || isImportantCat) return false;
       if (filter === "Done") return Boolean(todo.completed_at);
+      if (filter === "Pending" || filter === "In Progress" || filter === "Paused") {
+        return getEffectiveStatus(todo) === filter;
+      }
       if (filter === "Today") return !todo.completed_at && todo.due_date === today;
       if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
       return true;
     } else if (mainTab === "important") {
       if (!isImportantCat) return false;
       if (filter === "Done") return Boolean(todo.completed_at);
+      if (filter === "Pending" || filter === "In Progress" || filter === "Paused") {
+        return getEffectiveStatus(todo) === filter;
+      }
       if (filter === "Today") return !todo.completed_at && todo.due_date === today;
       if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
       return true;
@@ -238,6 +267,22 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
     }
   }
 
+  async function updateTodoStatus(todo: TodoItem, nextStatus: TodoStatusOption) {
+    setError("");
+    try {
+      const response = await fetch("/api/personal-todos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: todo.id, status: nextStatus }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update status.");
+      await loadTodos();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update status.");
+    }
+  }
+
   async function deleteTodo(id: number) {
     setError("");
     try {
@@ -276,7 +321,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
     }
   }
 
-  const mytodoFilterItems: TodoFilter[] = ["All", "Today", "Upcoming", "Done"];
+  const mytodoFilterItems: TodoFilter[] = ["All", "Today", "Upcoming", "Pending", "In Progress", "Paused", "Done"];
   const leadsFilterItems: TodoFilter[] = ["All Leads", "New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"];
   const currentFilters = mainTab === "leads" ? leadsFilterItems : mytodoFilterItems;
 
@@ -457,7 +502,8 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                 </header>
                 <ul className="divide-y divide-slate-100">
                   {items.map((todo) => {
-                    const done = Boolean(todo.completed_at);
+                    const effectiveStatus = getEffectiveStatus(todo);
+                    const done = effectiveStatus === "Done";
                     const isEditing = editingTodoId === todo.id;
                     return (
                       <li key={todo.id} className="group flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50/70">
@@ -547,6 +593,18 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                                 {todo.due_date ? `Due ${displayDate(todo.due_date)}` : `Added ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(todo.created_at.replace(" ", "T")))}`}
                               </p>
                             </div>
+                            <select
+                              value={effectiveStatus}
+                              onChange={(e) => void updateTodoStatus(todo, e.target.value as TodoStatusOption)}
+                              aria-label="Todo status"
+                              className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold outline-none transition cursor-pointer ${statusSelectStyle(effectiveStatus)}`}
+                            >
+                              {TODO_STATUS_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
                             <button
                               type="button"
                               onClick={() => void toggleTodo(todo)}

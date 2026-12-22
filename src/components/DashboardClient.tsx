@@ -1797,11 +1797,13 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
                     >
                       <option value="All">All Users</option>
-                      {users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name}
-                        </option>
-                      ))}
+                      {users
+                        .filter((u) => u.role !== "Client" && u.role !== "SuperAdmin")
+                        .map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
                     </select>
                   )}
 

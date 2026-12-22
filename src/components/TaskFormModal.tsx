@@ -150,13 +150,14 @@ export default function TaskFormModal({
     (u) =>
       u.status === "Active" &&
       u.role !== "SuperAdmin" &&
+      u.role !== "Client" &&
       (!selectedProject?.organization_id || u.organization_id === selectedProject.organization_id) &&
       (deptFilter === "All" || (u.department || "Operations") === deptFilter)
   );
   const departments = Array.from(
     new Set(
       users
-        .filter((u) => u.status === "Active" && u.role !== "SuperAdmin")
+        .filter((u) => u.status === "Active" && u.role !== "SuperAdmin" && u.role !== "Client")
         .map((u) => u.department || "Operations")
     )
   ).sort();

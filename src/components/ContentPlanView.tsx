@@ -86,7 +86,7 @@ export default function ContentPlanView({
   }, [loadPlans]);
 
   const assignableUsers = useMemo(
-    () => users.filter((u) => u.status === "Active" && u.role !== "SuperAdmin"),
+    () => users.filter((u) => u.status === "Active" && u.role !== "SuperAdmin" && u.role !== "Client"),
     [users]
   );
 

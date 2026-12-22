@@ -20,7 +20,7 @@ export async function GET() {
   const [result, usersRes] = await Promise.all([
     db.execute({
       sql: `SELECT pt.id, pt.user_id, pt.title, pt.due_date, pt.completed_at, pt.category,
-                   pt.status, pt.mentioned_user_id, pt.created_at,
+                   pt.status, pt.notes, pt.mentioned_user_id, pt.created_at,
                    owner.name AS owner_name,
                    mentioned.name AS mentioned_user_name
             FROM personal_todos pt
@@ -55,6 +55,7 @@ export async function GET() {
         : row.status && TODO_STATUSES.has(String(row.status))
           ? String(row.status)
           : "Pending",
+      notes: row.notes ? String(row.notes) : null,
       mentioned_user_id: row.mentioned_user_id ? Number(row.mentioned_user_id) : null,
       mentioned_user_name: row.mentioned_user_name ? String(row.mentioned_user_name) : null,
       created_at: String(row.created_at),
@@ -120,16 +121,18 @@ export async function POST(req: NextRequest) {
     const dueDate = body.due_date ? String(body.due_date) : null;
     const category = String(body.category || "General").trim();
     const status = body.status && TODO_STATUSES.has(String(body.status)) ? String(body.status) : "Pending";
+    const notes = body.notes ? String(body.notes).trim() : null;
     if (!title) return NextResponse.json({ error: "Todo title is required." }, { status: 400 });
     if (title.length > 500) return NextResponse.json({ error: "Todo title must be 500 characters or fewer." }, { status: 400 });
+    if (notes && notes.length > 2000) return NextResponse.json({ error: "Notes must be 2000 characters or fewer." }, { status: 400 });
     if (dueDate && !validDate(dueDate)) return NextResponse.json({ error: "Enter a valid due date." }, { status: 400 });
 
     const db = await ensureDbInitialized();
     const mentionedUserId = await resolveMentionedUserId(db, body.mentioned_user_id, title, session);
 
     const result = await db.execute({
-      sql: "INSERT INTO personal_todos (user_id, title, due_date, category, status, mentioned_user_id) VALUES (?, ?, ?, ?, ?, ?)",
-      args: [session.id, title, dueDate, category, status, mentionedUserId],
+      sql: "INSERT INTO personal_todos (user_id, title, due_date, category, status, notes, mentioned_user_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      args: [session.id, title, dueDate, category, status, notes, mentionedUserId],
     });
 
     if (mentionedUserId && mentionedUserId !== session.id) {
@@ -153,6 +156,7 @@ export async function POST(req: NextRequest) {
         completed_at: null,
         category,
         status,
+        notes,
         mentioned_user_id: mentionedUserId,
       },
     }, { status: 201 });
@@ -210,6 +214,7 @@ export async function PATCH(req: NextRequest) {
       body.title !== undefined ||
       body.due_date !== undefined ||
       body.category !== undefined ||
+      body.notes !== undefined ||
       body.mentioned_user_id !== undefined
     ) {
       const updates: string[] = [];
@@ -239,6 +244,14 @@ export async function PATCH(req: NextRequest) {
         updates.push("category = ?");
         args.push(category);
         nextCategory = category;
+      }
+      if (body.notes !== undefined) {
+        const notes = body.notes ? String(body.notes).trim() : null;
+        if (notes && notes.length > 2000) {
+          return NextResponse.json({ error: "Notes must be 2000 characters or fewer." }, { status: 400 });
+        }
+        updates.push("notes = ?");
+        args.push(notes);
       }
       if (body.mentioned_user_id !== undefined) {
         newMentionedUserId = body.mentioned_user_id

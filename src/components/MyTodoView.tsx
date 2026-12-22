@@ -23,6 +23,7 @@ interface TodoItem {
   completed_at: string | null;
   category: string;
   status?: TodoStatusOption;
+  notes?: string | null;
   mentioned_user_id?: number | null;
   mentioned_user_name?: string | null;
   created_at: string;
@@ -86,6 +87,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [mentionableUsers, setMentionableUsers] = useState<MentionableUser[]>([]);
   const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [leadStage, setLeadStage] = useState<string>("New lead");
   const [mentionedUserId, setMentionedUserId] = useState<string>("");
@@ -96,6 +98,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
   const [error, setError] = useState("");
   const [editingTodoId, setEditingTodoId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
+  const [editNotes, setEditNotes] = useState("");
   const [editCategory, setEditCategory] = useState("General");
   const [editDueDate, setEditDueDate] = useState("");
   const [editMentionedUserId, setEditMentionedUserId] = useState<string>("");
@@ -233,6 +236,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
+          notes: notes.trim() || null,
           due_date: dueDate || null,
           category: targetCategory,
           mentioned_user_id: mainTab === "important" && mentionedUserId ? Number(mentionedUserId) : null,
@@ -241,6 +245,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not add todo.");
       setTitle("");
+      setNotes("");
       setDueDate("");
       setMentionedUserId("");
       await loadTodos();
@@ -305,6 +310,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
         body: JSON.stringify({
           id,
           title: editTitle.trim(),
+          notes: editNotes.trim() || null,
           category: editCategory,
           due_date: editDueDate || null,
           ...(mainTab === "important"
@@ -472,6 +478,15 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           <button type="submit" disabled={saving || !title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0871bd] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#055b98] disabled:cursor-not-allowed disabled:opacity-50">
             <Plus className="h-4 w-4" />{saving ? "Adding..." : mainTab === "leads" ? "Add Lead" : mainTab === "important" ? "Add Important" : "Add Todo"}
           </button>
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            maxLength={2000}
+            rows={2}
+            aria-label="Notes"
+            placeholder="Write notes or discussion details (optional)..."
+            className="md:col-span-full w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs text-slate-700 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-2 focus:ring-sky-100"
+          />
         </form>
       </section>
 
@@ -568,6 +583,14 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                             >
                               Cancel
                             </button>
+                            <textarea
+                              value={editNotes}
+                              onChange={(e) => setEditNotes(e.target.value)}
+                              maxLength={2000}
+                              rows={2}
+                              placeholder="Notes (optional)..."
+                              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-sky-500"
+                            />
                           </div>
                         ) : (
                           <>
@@ -588,6 +611,11 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                                   </span>
                                 )}
                               </div>
+                              {todo.notes && (
+                                <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 border border-slate-100">
+                                  {todo.notes}
+                                </p>
+                              )}
                               <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
                                 <AlarmClock className="h-3 w-3" />
                                 {todo.due_date ? `Due ${displayDate(todo.due_date)}` : `Added ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium" }).format(new Date(todo.created_at.replace(" ", "T")))}`}
@@ -619,6 +647,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                               onClick={() => {
                                 setEditingTodoId(todo.id);
                                 setEditTitle(todo.title);
+                                setEditNotes(todo.notes || "");
                                 setEditCategory(todo.category || "General");
                                 setEditDueDate(todo.due_date || "");
                                 setEditMentionedUserId(todo.mentioned_user_id ? String(todo.mentioned_user_id) : "");

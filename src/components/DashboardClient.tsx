@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   BarChart3,
@@ -46,6 +46,7 @@ import type {
   NotificationDTO,
   OrganizationDTO,
   ProjectDTO,
+  ProjectStatus,
   TaskDTO,
   TaskStatus,
   UserDTO,
@@ -174,6 +175,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   // New project form
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDesc, setNewProjectDesc] = useState("");
+  const [newProjectStatus, setNewProjectStatus] = useState<ProjectStatus>("Active");
   const [projectSocialLinks, setProjectSocialLinks] = useState({
     instagram_url: "",
     facebook_url: "",
@@ -535,6 +537,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
         ...(editingProject ? { id: editingProject.id } : {}),
         name: newProjectName,
         description: newProjectDesc,
+        status: newProjectStatus,
         scope_summary: editingProject?.scope_summary || "",
         scope_details: editingProject?.scope_details || "",
         ...projectSocialLinks,
@@ -543,6 +546,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     if (res.ok) {
       setNewProjectName("");
       setNewProjectDesc("");
+      setNewProjectStatus("Active");
       setProjectSocialLinks({
         instagram_url: "",
         facebook_url: "",
@@ -562,6 +566,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     setEditingProject(project);
     setNewProjectName(project.name);
     setNewProjectDesc(project.description || "");
+    setNewProjectStatus(project.status || "Active");
     setProjectSocialLinks({
       instagram_url: project.instagram_url || "",
       facebook_url: project.facebook_url || "",
@@ -574,6 +579,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
     setEditingProject(null);
     setNewProjectName("");
     setNewProjectDesc("");
+    setNewProjectStatus("Active");
     setProjectSocialLinks({
       instagram_url: "",
       facebook_url: "",
@@ -2645,6 +2651,16 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     placeholder="Description..."
                     className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
                   />
+                  <select
+                    value={newProjectStatus}
+                    onChange={(e) => setNewProjectStatus(e.target.value as ProjectStatus)}
+                    aria-label="Project status"
+                    className="px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  >
+                    <option value="Active">Active Project</option>
+                    <option value="On Hold">On Hold Project</option>
+                    <option value="Offboarded">Offboarded Project</option>
+                  </select>
                   {(
                     [
                       ["instagram_url", "Instagram URL"],
@@ -2746,7 +2762,13 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredProjects.map((p) => {
+                    {(["Active", "On Hold", "Offboarded"] as const).map((projectStatus) => {
+                      const statusProjects = filteredProjects.filter((project) => (project.status || "Active") === projectStatus);
+                      if (!statusProjects.length) return null;
+                      const statusLabel = projectStatus === "Active" ? "Active Projects" : projectStatus === "On Hold" ? "On Hold Projects" : "Offboarded Projects";
+                      return <Fragment key={projectStatus}>
+                    <tr className="bg-slate-50"><td colSpan={9} className="px-4 py-2.5 font-bold text-slate-800">{statusLabel}<span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[11px] text-slate-500">{statusProjects.length}</span></td></tr>
+                    {statusProjects.map((p) => {
                       const socialLinks = (
                         [
                           ["Instagram", p.instagram_url],
@@ -2957,6 +2979,8 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                         </td>
                       </tr>
                       );
+                    })}
+                    </Fragment>;
                     })}
                     {filteredProjects.length === 0 && (
                       <tr>

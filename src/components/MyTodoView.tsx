@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, Edit3, ListTodo, Plus, RotateCcw, Trash2, Users } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, Edit3, ListTodo, Plus, RotateCcw, Star, Trash2, Users } from "lucide-react";
 
 const LEAD_STAGES = [
   "New lead",
@@ -69,7 +69,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
   const [dueDate, setDueDate] = useState("");
   const [leadStage, setLeadStage] = useState<string>("New lead");
   const [mentionedUserId, setMentionedUserId] = useState<string>("");
-  const [mainTab, setMainTab] = useState<"mytodo" | "leads">("mytodo");
+  const [mainTab, setMainTab] = useState<"mytodo" | "leads" | "important">("mytodo");
   const [filter, setFilter] = useState<TodoFilter>("All");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -122,24 +122,39 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
     };
   }, []);
 
-  const counts = useMemo(() => ({
-    All: todos.filter((t) => !t.category || t.category === "General").length,
-    Today: todos.filter((t) => (!t.category || t.category === "General") && !t.completed_at && t.due_date === today).length,
-    Upcoming: todos.filter((t) => (!t.category || t.category === "General") && !t.completed_at && t.due_date && t.due_date > today).length,
-    Done: todos.filter((t) => (!t.category || t.category === "General") && Boolean(t.completed_at)).length,
-    General: todos.filter((t) => !t.category || t.category === "General").length,
-    "All Leads": todos.filter((t) => t.category && t.category !== "General").length,
-    "New lead": todos.filter((todo) => todo.category === "New lead").length,
-    "Lead in discussion": todos.filter((todo) => todo.category === "Lead in discussion").length,
-    "Lead proposal": todos.filter((todo) => todo.category === "Lead proposal").length,
-    Meeting: todos.filter((todo) => todo.category === "Meeting").length,
-    "Lead follow up": todos.filter((todo) => todo.category === "Lead follow up").length,
-  }), [todos, today]);
+  const counts = useMemo(() => {
+    const isGeneral = (t: TodoItem) => !t.category || t.category === "General";
+    const isImportant = (t: TodoItem) => t.category === "Important";
+    const isLead = (t: TodoItem) => LEAD_STAGES.includes(t.category as (typeof LEAD_STAGES)[number]);
+    const tabMatcher = mainTab === "important" ? isImportant : isGeneral;
+
+    return {
+      All: todos.filter(tabMatcher).length,
+      Today: todos.filter((t) => tabMatcher(t) && !t.completed_at && t.due_date === today).length,
+      Upcoming: todos.filter((t) => tabMatcher(t) && !t.completed_at && t.due_date && t.due_date > today).length,
+      Done: todos.filter((t) => tabMatcher(t) && Boolean(t.completed_at)).length,
+      General: todos.filter(isGeneral).length,
+      Important: todos.filter(isImportant).length,
+      "All Leads": todos.filter(isLead).length,
+      "New lead": todos.filter((todo) => todo.category === "New lead").length,
+      "Lead in discussion": todos.filter((todo) => todo.category === "Lead in discussion").length,
+      "Lead proposal": todos.filter((todo) => todo.category === "Lead proposal").length,
+      Meeting: todos.filter((todo) => todo.category === "Meeting").length,
+      "Lead follow up": todos.filter((todo) => todo.category === "Lead follow up").length,
+    };
+  }, [todos, today, mainTab]);
 
   const visibleTodos = useMemo(() => todos.filter((todo) => {
-    const isLeadCat = todo.category && todo.category !== "General";
+    const isLeadCat = LEAD_STAGES.includes(todo.category as (typeof LEAD_STAGES)[number]);
+    const isImportantCat = todo.category === "Important";
     if (mainTab === "mytodo") {
-      if (isLeadCat) return false;
+      if (isLeadCat || isImportantCat) return false;
+      if (filter === "Done") return Boolean(todo.completed_at);
+      if (filter === "Today") return !todo.completed_at && todo.due_date === today;
+      if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
+      return true;
+    } else if (mainTab === "important") {
+      if (!isImportantCat) return false;
       if (filter === "Done") return Boolean(todo.completed_at);
       if (filter === "Today") return !todo.completed_at && todo.due_date === today;
       if (filter === "Upcoming") return !todo.completed_at && Boolean(todo.due_date && todo.due_date > today);
@@ -178,9 +193,11 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
     const targetCategory =
       mainTab === "mytodo"
         ? "General"
-        : LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number])
-          ? filter
-          : leadStage;
+        : mainTab === "important"
+          ? "Important"
+          : LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number])
+            ? filter
+            : leadStage;
     try {
       const response = await fetch("/api/personal-todos", {
         method: "POST",
@@ -189,7 +206,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           title: title.trim(),
           due_date: dueDate || null,
           category: targetCategory,
-          mentioned_user_id: mainTab === "leads" && mentionedUserId ? Number(mentionedUserId) : null,
+          mentioned_user_id: (mainTab === "leads" || mainTab === "important") && mentionedUserId ? Number(mentionedUserId) : null,
         }),
       });
       const data = await response.json();
@@ -245,7 +262,9 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           title: editTitle.trim(),
           category: editCategory,
           due_date: editDueDate || null,
-          ...(mainTab === "leads" ? { mentioned_user_id: editMentionedUserId ? Number(editMentionedUserId) : null } : {}),
+          ...(mainTab === "leads" || mainTab === "important"
+            ? { mentioned_user_id: editMentionedUserId ? Number(editMentionedUserId) : null }
+            : {}),
         }),
       });
       const data = await response.json();
@@ -267,19 +286,29 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="rounded-xl bg-white/15 p-2.5">
-              {mainTab === "leads" ? <Users className="h-6 w-6" /> : <ListTodo className="h-6 w-6" />}
+              {mainTab === "leads" ? (
+                <Users className="h-6 w-6" />
+              ) : mainTab === "important" ? (
+                <Star className="h-6 w-6" />
+              ) : (
+                <ListTodo className="h-6 w-6" />
+              )}
             </div>
             <div>
-              <h1 className="text-2xl font-bold">{mainTab === "leads" ? "Leads" : "My Todo"}</h1>
+              <h1 className="text-2xl font-bold">
+                {mainTab === "leads" ? "Leads" : mainTab === "important" ? "Important" : "My Todo"}
+              </h1>
               <p className="mt-1 text-sm text-sky-100">
                 {mainTab === "leads"
                   ? "Track your leads, stages, meetings, and follow-ups."
-                  : "Your personal checklist, organized by due date."}
+                  : mainTab === "important"
+                    ? "Priority tasks & shared items — mention anyone to send it to them."
+                    : "Your personal checklist, organized by due date."}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex self-start rounded-xl bg-white/15 p-1 backdrop-blur-xs">
+          <div className="inline-flex flex-wrap self-start rounded-xl bg-white/15 p-1 backdrop-blur-xs gap-1">
             <button
               type="button"
               onClick={() => {
@@ -308,6 +337,20 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
               <Users className="h-3.5 w-3.5" />
               Leads ({counts["All Leads"]})
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMainTab("important");
+                setFilter("All");
+                setEditingTodoId(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                mainTab === "important" ? "bg-white text-amber-700 shadow-xs" : "text-white/90 hover:bg-white/10"
+              }`}
+            >
+              <Star className="h-3.5 w-3.5" />
+              Important ({counts.Important})
+            </button>
           </div>
         </div>
       </header>
@@ -320,7 +363,9 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
           className={`grid gap-3 ${
             mainTab === "leads"
               ? "md:grid-cols-[minmax(0,1fr)_165px_175px_165px_auto]"
-              : "md:grid-cols-[minmax(0,1fr)_180px_auto]"
+              : mainTab === "important"
+                ? "md:grid-cols-[minmax(0,1fr)_190px_170px_auto]"
+                : "md:grid-cols-[minmax(0,1fr)_180px_auto]"
           }`}
         >
           <input
@@ -328,40 +373,46 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
             onChange={(event) => setTitle(event.target.value)}
             maxLength={500}
             required
-            aria-label={mainTab === "leads" ? "Lead description" : "Todo description"}
-            placeholder={mainTab === "leads" ? "Add lead note (or @Name to mention)..." : "What do you need to do?"}
+            aria-label={mainTab === "leads" ? "Lead description" : mainTab === "important" ? "Important task description" : "Todo description"}
+            placeholder={
+              mainTab === "leads"
+                ? "Add lead note (or @Name to mention)..."
+                : mainTab === "important"
+                  ? "Add important task (or @Name to mention)..."
+                  : "What do you need to do?"
+            }
             className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
           />
           {mainTab === "leads" && (
-            <>
-              <select
-                value={LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number]) ? filter : leadStage}
-                onChange={(e) => setLeadStage(e.target.value)}
-                aria-label="Lead stage"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-              >
-                {LEAD_STAGES.map((stage) => (
-                  <option key={stage} value={stage}>
-                    {stage}
+            <select
+              value={LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number]) ? filter : leadStage}
+              onChange={(e) => setLeadStage(e.target.value)}
+              aria-label="Lead stage"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+            >
+              {LEAD_STAGES.map((stage) => (
+                <option key={stage} value={stage}>
+                  {stage}
+                </option>
+              ))}
+            </select>
+          )}
+          {(mainTab === "leads" || mainTab === "important") && (
+            <select
+              value={mentionedUserId}
+              onChange={(e) => setMentionedUserId(e.target.value)}
+              aria-label="Mention user"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+            >
+              <option value="">@ Mention user (optional)</option>
+              {mentionableUsers
+                .filter((u) => u.id !== currentUserId)
+                .map((u) => (
+                  <option key={u.id} value={String(u.id)}>
+                    @{u.name}
                   </option>
                 ))}
-              </select>
-              <select
-                value={mentionedUserId}
-                onChange={(e) => setMentionedUserId(e.target.value)}
-                aria-label="Mention user"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-              >
-                <option value="">@ Mention user (optional)</option>
-                {mentionableUsers
-                  .filter((u) => u.id !== currentUserId)
-                  .map((u) => (
-                    <option key={u.id} value={String(u.id)}>
-                      @{u.name}
-                    </option>
-                  ))}
-              </select>
-            </>
+            </select>
           )}
           <label className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -374,7 +425,7 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
             />
           </label>
           <button type="submit" disabled={saving || !title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0871bd] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#055b98] disabled:cursor-not-allowed disabled:opacity-50">
-            <Plus className="h-4 w-4" />{saving ? "Adding..." : mainTab === "leads" ? "Add Lead" : "Add Todo"}
+            <Plus className="h-4 w-4" />{saving ? "Adding..." : mainTab === "leads" ? "Add Lead" : mainTab === "important" ? "Add Important" : "Add Todo"}
           </button>
         </form>
       </section>
@@ -423,33 +474,33 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
                               placeholder="Todo title"
                             />
                             {mainTab === "leads" && (
-                              <>
-                                <select
-                                  value={editCategory}
-                                  onChange={(e) => setEditCategory(e.target.value)}
-                                  className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
-                                >
-                                  {LEAD_STAGES.map((stage) => (
-                                    <option key={stage} value={stage}>
-                                      {stage}
+                              <select
+                                value={editCategory}
+                                onChange={(e) => setEditCategory(e.target.value)}
+                                className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
+                              >
+                                {LEAD_STAGES.map((stage) => (
+                                  <option key={stage} value={stage}>
+                                    {stage}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            {(mainTab === "leads" || mainTab === "important") && (
+                              <select
+                                value={editMentionedUserId}
+                                onChange={(e) => setEditMentionedUserId(e.target.value)}
+                                className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
+                              >
+                                <option value="">No mention</option>
+                                {mentionableUsers
+                                  .filter((u) => u.id !== currentUserId)
+                                  .map((u) => (
+                                    <option key={u.id} value={String(u.id)}>
+                                      @{u.name}
                                     </option>
                                   ))}
-                                </select>
-                                <select
-                                  value={editMentionedUserId}
-                                  onChange={(e) => setEditMentionedUserId(e.target.value)}
-                                  className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
-                                >
-                                  <option value="">No mention</option>
-                                  {mentionableUsers
-                                    .filter((u) => u.id !== currentUserId)
-                                    .map((u) => (
-                                      <option key={u.id} value={String(u.id)}>
-                                        @{u.name}
-                                      </option>
-                                    ))}
-                                </select>
-                              </>
+                              </select>
                             )}
                             <input
                               type="date"
@@ -536,23 +587,35 @@ export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center shadow-sm">
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-700">
-            {mainTab === "leads" ? <Users className="h-6 w-6" /> : <ListTodo className="h-6 w-6" />}
+            {mainTab === "leads" ? (
+              <Users className="h-6 w-6" />
+            ) : mainTab === "important" ? (
+              <Star className="h-6 w-6 text-amber-500" />
+            ) : (
+              <ListTodo className="h-6 w-6" />
+            )}
           </div>
           <h2 className="mt-3 font-semibold text-slate-800">
             {mainTab === "leads"
               ? filter === "All Leads"
                 ? "No leads added yet"
                 : `No ${filter.toLowerCase()} leads`
-              : filter === "All"
-                ? "Your todo list is clear"
-                : `No ${filter.toLowerCase()} todos`}
+              : mainTab === "important"
+                ? filter === "All"
+                  ? "No important items yet"
+                  : `No ${filter.toLowerCase()} important items`
+                : filter === "All"
+                  ? "Your todo list is clear"
+                  : `No ${filter.toLowerCase()} todos`}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
             {mainTab === "leads"
               ? "Add a lead above, choose its stage, and set a follow-up date."
-              : filter === "All"
-                ? "Add a todo above and choose a due date to keep your day organized."
-                : "Try another filter or add a new todo above."}
+              : mainTab === "important"
+                ? "Add an important task above and optionally @mention a teammate to share it."
+                : filter === "All"
+                  ? "Add a todo above and choose a due date to keep your day organized."
+                  : "Try another filter or add a new todo above."}
           </p>
         </div>
       )}

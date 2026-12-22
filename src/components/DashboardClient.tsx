@@ -2997,7 +2997,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
             />
           )}
 
-          {activeTab === "my_todo" && <MyTodoView />}
+          {activeTab === "my_todo" && <MyTodoView currentUserId={initialUser.id} />}
 
           {activeTab === "today_update" && isAdmin && (
             <TodayUpdateView

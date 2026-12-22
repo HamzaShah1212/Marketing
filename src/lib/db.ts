@@ -205,6 +205,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       due_date DATE NULL,
       completed_at DATETIME NULL,
       category VARCHAR(50) DEFAULT 'General',
+      mentioned_user_id INT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       INDEX idx_personal_todos_user_date (user_id, due_date, completed_at)
@@ -502,6 +503,11 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
     await db.execute("ALTER TABLE personal_todos ADD COLUMN category VARCHAR(50) DEFAULT 'General'");
   }
   try {
+    await db.execute("SELECT mentioned_user_id FROM personal_todos LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE personal_todos ADD COLUMN mentioned_user_id INT NULL");
+  }
+  try {
     await db.execute("SELECT source FROM tasks LIMIT 1");
   } catch {
     await db.execute("ALTER TABLE tasks ADD COLUMN source VARCHAR(30) DEFAULT 'task'");
@@ -635,6 +641,7 @@ async function initTursoSchemaAndSeed(
       due_date TEXT,
       completed_at TEXT,
       category TEXT DEFAULT 'General',
+      mentioned_user_id INTEGER,
       created_at TEXT DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
@@ -1009,6 +1016,9 @@ async function initTursoSchemaAndSeed(
   const todoCols = await db.execute("PRAGMA table_info(personal_todos)");
   if (!todoCols.rows.some((r: any) => r.name === "category")) {
     await db.execute("ALTER TABLE personal_todos ADD COLUMN category TEXT DEFAULT 'General'");
+  }
+  if (!todoCols.rows.some((r) => r.name === "mentioned_user_id")) {
+    await db.execute("ALTER TABLE personal_todos ADD COLUMN mentioned_user_id INTEGER");
   }
   const chatCols = await db.execute("PRAGMA table_info(chat_messages)");
   if (!chatCols.rows.some((r: any) => r.name === "attachment_name")) {

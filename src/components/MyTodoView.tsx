@@ -13,11 +13,26 @@ const LEAD_STAGES = [
 
 interface TodoItem {
   id: number;
+  user_id?: number;
+  owner_name?: string;
   title: string;
   due_date: string | null;
   completed_at: string | null;
   category: string;
+  mentioned_user_id?: number | null;
+  mentioned_user_name?: string | null;
   created_at: string;
+}
+
+interface MentionableUser {
+  id: number;
+  name: string;
+  role: string;
+  department: string | null;
+}
+
+interface MyTodoViewProps {
+  currentUserId?: number;
 }
 
 type TodoFilter =
@@ -47,11 +62,13 @@ function displayDate(value: string) {
     : new Intl.DateTimeFormat("en-PK", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(date);
 }
 
-export default function MyTodoView() {
+export default function MyTodoView({ currentUserId }: MyTodoViewProps) {
   const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [mentionableUsers, setMentionableUsers] = useState<MentionableUser[]>([]);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [leadStage, setLeadStage] = useState<string>("New lead");
+  const [mentionedUserId, setMentionedUserId] = useState<string>("");
   const [mainTab, setMainTab] = useState<"mytodo" | "leads">("mytodo");
   const [filter, setFilter] = useState<TodoFilter>("All");
   const [loading, setLoading] = useState(true);
@@ -61,6 +78,7 @@ export default function MyTodoView() {
   const [editTitle, setEditTitle] = useState("");
   const [editCategory, setEditCategory] = useState("General");
   const [editDueDate, setEditDueDate] = useState("");
+  const [editMentionedUserId, setEditMentionedUserId] = useState<string>("");
   const today = localDateKey();
 
   const loadTodos = useCallback(async () => {
@@ -69,6 +87,7 @@ export default function MyTodoView() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load todos.");
       setTodos(data.todos || []);
+      setMentionableUsers(data.mentionableUsers || []);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load todos.");
@@ -86,6 +105,7 @@ export default function MyTodoView() {
         if (!response.ok) throw new Error(data.error || "Could not load todos.");
         if (active) {
           setTodos(data.todos || []);
+          setMentionableUsers(data.mentionableUsers || []);
           setError("");
         }
       } catch (cause) {
@@ -165,12 +185,18 @@ export default function MyTodoView() {
       const response = await fetch("/api/personal-todos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), due_date: dueDate || null, category: targetCategory }),
+        body: JSON.stringify({
+          title: title.trim(),
+          due_date: dueDate || null,
+          category: targetCategory,
+          mentioned_user_id: mainTab === "leads" && mentionedUserId ? Number(mentionedUserId) : null,
+        }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not add todo.");
       setTitle("");
       setDueDate("");
+      setMentionedUserId("");
       await loadTodos();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not add todo.");
@@ -219,6 +245,7 @@ export default function MyTodoView() {
           title: editTitle.trim(),
           category: editCategory,
           due_date: editDueDate || null,
+          ...(mainTab === "leads" ? { mentioned_user_id: editMentionedUserId ? Number(editMentionedUserId) : null } : {}),
         }),
       });
       const data = await response.json();
@@ -292,7 +319,7 @@ export default function MyTodoView() {
           onSubmit={addTodo}
           className={`grid gap-3 ${
             mainTab === "leads"
-              ? "md:grid-cols-[minmax(0,1fr)_180px_170px_auto]"
+              ? "md:grid-cols-[minmax(0,1fr)_165px_175px_165px_auto]"
               : "md:grid-cols-[minmax(0,1fr)_180px_auto]"
           }`}
         >
@@ -302,22 +329,39 @@ export default function MyTodoView() {
             maxLength={500}
             required
             aria-label={mainTab === "leads" ? "Lead description" : "Todo description"}
-            placeholder={mainTab === "leads" ? "Add lead name, company, or follow-up note..." : "What do you need to do?"}
+            placeholder={mainTab === "leads" ? "Add lead note (or @Name to mention)..." : "What do you need to do?"}
             className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
           />
           {mainTab === "leads" && (
-            <select
-              value={LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number]) ? filter : leadStage}
-              onChange={(e) => setLeadStage(e.target.value)}
-              aria-label="Lead stage"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-            >
-              {LEAD_STAGES.map((stage) => (
-                <option key={stage} value={stage}>
-                  {stage}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number]) ? filter : leadStage}
+                onChange={(e) => setLeadStage(e.target.value)}
+                aria-label="Lead stage"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+              >
+                {LEAD_STAGES.map((stage) => (
+                  <option key={stage} value={stage}>
+                    {stage}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={mentionedUserId}
+                onChange={(e) => setMentionedUserId(e.target.value)}
+                aria-label="Mention user"
+                className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+              >
+                <option value="">@ Mention user (optional)</option>
+                {mentionableUsers
+                  .filter((u) => u.id !== currentUserId)
+                  .map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                      @{u.name}
+                    </option>
+                  ))}
+              </select>
+            </>
           )}
           <label className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -379,17 +423,33 @@ export default function MyTodoView() {
                               placeholder="Todo title"
                             />
                             {mainTab === "leads" && (
-                              <select
-                                value={editCategory}
-                                onChange={(e) => setEditCategory(e.target.value)}
-                                className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
-                              >
-                                {LEAD_STAGES.map((stage) => (
-                                  <option key={stage} value={stage}>
-                                    {stage}
-                                  </option>
-                                ))}
-                              </select>
+                              <>
+                                <select
+                                  value={editCategory}
+                                  onChange={(e) => setEditCategory(e.target.value)}
+                                  className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
+                                >
+                                  {LEAD_STAGES.map((stage) => (
+                                    <option key={stage} value={stage}>
+                                      {stage}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={editMentionedUserId}
+                                  onChange={(e) => setEditMentionedUserId(e.target.value)}
+                                  className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
+                                >
+                                  <option value="">No mention</option>
+                                  {mentionableUsers
+                                    .filter((u) => u.id !== currentUserId)
+                                    .map((u) => (
+                                      <option key={u.id} value={String(u.id)}>
+                                        @{u.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              </>
                             )}
                             <input
                               type="date"
@@ -415,10 +475,20 @@ export default function MyTodoView() {
                         ) : (
                           <>
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <p className={`break-words text-sm font-medium ${done ? "text-slate-400 line-through" : "text-slate-800"}`}>{todo.title}</p>
                                 {todo.category && todo.category !== "General" && (
                                   <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">{todo.category}</span>
+                                )}
+                                {todo.mentioned_user_name && (
+                                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                    @{todo.mentioned_user_name}
+                                  </span>
+                                )}
+                                {currentUserId && todo.user_id && todo.user_id !== currentUserId && todo.owner_name && (
+                                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                                    From {todo.owner_name}
+                                  </span>
                                 )}
                               </div>
                               <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -442,14 +512,17 @@ export default function MyTodoView() {
                                 setEditTitle(todo.title);
                                 setEditCategory(todo.category || "General");
                                 setEditDueDate(todo.due_date || "");
+                                setEditMentionedUserId(todo.mentioned_user_id ? String(todo.mentioned_user_id) : "");
                               }}
                               className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-sky-50 hover:text-sky-600 sm:opacity-0 sm:group-hover:opacity-100"
                             >
                               <Edit3 className="h-4 w-4" />
                             </button>
-                            <button type="button" aria-label="Delete todo" onClick={() => void deleteTodo(todo.id)} className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            {(!currentUserId || !todo.user_id || todo.user_id === currentUserId) && (
+                              <button type="button" aria-label="Delete todo" onClick={() => void deleteTodo(todo.id)} className="rounded-lg p-2 text-slate-300 opacity-100 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100">
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
                           </>
                         )}
                       </li>

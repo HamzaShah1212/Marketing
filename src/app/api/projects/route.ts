@@ -45,7 +45,7 @@ export async function GET() {
   const isMarketingManager = session.role === "Performance Marketer" || session.role === "Social Media Manager";
   const res = await db.execute({
     sql: `SELECT id, name, description, scope_summary, scope_details, instagram_url, facebook_url, youtube_url, tiktok_url,
-                 start_date, end_date, organization_id, created_by, created_at
+                 start_date, end_date, status, organization_id, created_by, created_at
           FROM projects
           ${isSuper ? "" : isClient || isMarketingManager ? "WHERE id IN (SELECT project_id FROM client_project_access WHERE user_id = ?)" : "WHERE organization_id = ?"}
           ORDER BY LOWER(name) ASC, id ASC`,
@@ -64,6 +64,7 @@ export async function GET() {
     tiktok_url: r.tiktok_url ? String(r.tiktok_url) : null,
     start_date: r.start_date ? String(r.start_date) : null,
     end_date: r.end_date ? String(r.end_date) : null,
+    status: r.status === "On Hold" || r.status === "Offboarded" ? r.status : "Active",
     organization_id: r.organization_id ? Number(r.organization_id) : null,
     created_by: r.created_by ? Number(r.created_by) : null,
     created_at: String(r.created_at),
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
     const description = String(body.description || "").trim();
     const scopeSummary = String(body.scope_summary || "").trim();
     const scopeDetails = String(body.scope_details || "").trim();
+    const status = body.status === "On Hold" || body.status === "Offboarded" ? body.status : "Active";
     const socialUrls = readSocialUrls(body);
     const orgId =
       session.role === "SuperAdmin" && body.organization_id
@@ -110,8 +112,8 @@ export async function POST(req: NextRequest) {
     const result = await db.execute({
       sql: `INSERT INTO projects (
               name, description, scope_summary, scope_details, instagram_url, facebook_url, youtube_url,
-              tiktok_url, organization_id, created_by
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              tiktok_url, status, organization_id, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         name,
         description || null,
@@ -121,6 +123,7 @@ export async function POST(req: NextRequest) {
         socialUrls.facebook_url,
         socialUrls.youtube_url,
         socialUrls.tiktok_url,
+        status,
         orgId,
         session.id,
       ],
@@ -163,6 +166,7 @@ export async function PATCH(req: NextRequest) {
     const description = String(body.description || "").trim();
     const scopeSummary = String(body.scope_summary || "").trim();
     const scopeDetails = String(body.scope_details || "").trim();
+    const status = body.status === "On Hold" || body.status === "Offboarded" ? body.status : "Active";
     const socialUrls = readSocialUrls(body);
     if (!id || !name) {
       return NextResponse.json(
@@ -196,7 +200,7 @@ export async function PATCH(req: NextRequest) {
     await db.execute({
       sql: `UPDATE projects
             SET name = ?, description = ?, scope_summary = ?, scope_details = ?, instagram_url = ?, facebook_url = ?,
-                youtube_url = ?, tiktok_url = ?
+                youtube_url = ?, tiktok_url = ?, status = ?
             WHERE id = ?`,
       args: [
         name,
@@ -207,6 +211,7 @@ export async function PATCH(req: NextRequest) {
         socialUrls.facebook_url,
         socialUrls.youtube_url,
         socialUrls.tiktok_url,
+        status,
         id,
       ],
     });

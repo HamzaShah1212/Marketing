@@ -37,6 +37,8 @@ export interface UserDTO {
   project_ids?: number[];
 }
 
+export type ProjectStatus = "Active" | "On Hold" | "Offboarded";
+
 export interface ProjectDTO {
   id: number;
   name: string;
@@ -49,6 +51,7 @@ export interface ProjectDTO {
   tiktok_url: string | null;
   start_date: string | null;
   end_date: string | null;
+  status?: ProjectStatus;
   organization_id: number | null;
   created_by: number | null;
   created_at: string;

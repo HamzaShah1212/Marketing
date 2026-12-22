@@ -146,6 +146,7 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
       tiktok_url TEXT,
       start_date VARCHAR(30),
       end_date VARCHAR(30),
+      status VARCHAR(30) DEFAULT 'Active',
       organization_id INT NULL,
       created_by INT NULL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -537,6 +538,11 @@ async function initMySqlSchemaAndSeed(db: DbClient): Promise<void> {
   } catch {
     await db.execute("ALTER TABLE content_plans ADD COLUMN lead_id INT NULL");
   }
+  try {
+    await db.execute("SELECT status FROM projects LIMIT 1");
+  } catch {
+    await db.execute("ALTER TABLE projects ADD COLUMN status VARCHAR(30) DEFAULT 'Active'");
+  }
 
   for (const [column, definition] of [
     ["scope_summary", "TEXT"],
@@ -595,6 +601,7 @@ async function initTursoSchemaAndSeed(
       tiktok_url TEXT,
       start_date TEXT,
       end_date TEXT,
+      status TEXT DEFAULT 'Active',
       organization_id INTEGER,
       created_by INTEGER,
       created_at TEXT DEFAULT (datetime('now')),
@@ -1039,6 +1046,10 @@ async function initTursoSchemaAndSeed(
   }
   if (!todoCols.rows.some((r) => r.name === "notes")) {
     await db.execute("ALTER TABLE personal_todos ADD COLUMN notes TEXT");
+  }
+  const projectCols = await db.execute("PRAGMA table_info(projects)");
+  if (!projectCols.rows.some((r) => r.name === "status")) {
+    await db.execute("ALTER TABLE projects ADD COLUMN status TEXT DEFAULT 'Active'");
   }
   const chatCols = await db.execute("PRAGMA table_info(chat_messages)");
   if (!chatCols.rows.some((r: any) => r.name === "attachment_name")) {

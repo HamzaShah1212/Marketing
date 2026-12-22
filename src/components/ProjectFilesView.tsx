@@ -61,8 +61,12 @@ export default function ProjectFilesView({
   const isClient = userRole === "Client";
   const canAddFiles = isAdmin || isClient || userRole === "Social Media Manager" || userRole === "Performance Marketer";
 
+  const activeProjects = useMemo(
+    () => projects.filter((project) => !project.status || project.status === "Active"),
+    [projects]
+  );
   const [selectedProjectId, setSelectedProjectId] = useState<number>(
-    projects[0]?.id || 0
+    activeProjects[0]?.id || 0
   );
   const [subTab, setSubTab] = useState<"links" | "scope" | "brand">("links");
   const [meta, setMeta] = useState<ProjectMeta | null>(null);
@@ -84,13 +88,23 @@ export default function ProjectFilesView({
   const [editMetaOpen, setEditMetaOpen] = useState(false);
   const [metaForm, setMetaForm] = useState<ProjectMeta | null>(null);
 
+  useEffect(() => {
+    if (!activeProjects.some((project) => project.id === selectedProjectId)) {
+      setSelectedProjectId(activeProjects[0]?.id || 0);
+    }
+  }, [activeProjects, selectedProjectId]);
+
   const selectedProject = useMemo(
-    () => projects.find((p) => p.id === selectedProjectId) || null,
-    [projects, selectedProjectId]
+    () => activeProjects.find((p) => p.id === selectedProjectId) || null,
+    [activeProjects, selectedProjectId]
   );
 
   const loadProjectFiles = useCallback(async () => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId) {
+      setMeta(null);
+      setResources([]);
+      return;
+    }
     const res = await fetch(`/api/project-files?projectId=${selectedProjectId}`);
     if (!res.ok) return;
     const data = await res.json();
@@ -194,11 +208,10 @@ export default function ProjectFilesView({
     return true;
   });
 
-  if (projects.length === 0) {
+  if (activeProjects.length === 0) {
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-        No projects available yet. Create a project first to manage its files
-        and links.
+        No active projects are available for files and links.
       </div>
     );
   }
@@ -229,7 +242,7 @@ export default function ProjectFilesView({
               onChange={(e) => setSelectedProjectId(Number(e.target.value))}
               className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold bg-white"
             >
-              {projects.map((p) => (
+              {activeProjects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   BarChart3,
@@ -185,6 +185,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
   const [projectSearch, setProjectSearch] = useState("");
   const [projectUserFilter, setProjectUserFilter] = useState("All");
   const [projectIdFilter, setProjectIdFilter] = useState("All");
+  const [projectStatusTab, setProjectStatusTab] = useState<ProjectStatus>("Active");
   const [editingProject, setEditingProject] = useState<ProjectDTO | null>(null);
 
   // New organization form (SuperAdmin)
@@ -836,6 +837,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       );
     });
   }, [projectIdFilter, projectSearch, projectUserFilter, projects, tasks]);
+
+  const visibleProjects = useMemo(
+    () => filteredProjects.filter((project) => (project.status || "Active") === projectStatusTab),
+    [filteredProjects, projectStatusTab]
+  );
 
   const activeTeamMembers = useMemo(
     () =>
@@ -2704,6 +2710,25 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <div className="border-b border-slate-200 p-4">
+                  <div className="mb-4 flex flex-wrap gap-2 border-b border-slate-200">
+                    {(["Active", "On Hold", "Offboarded"] as const).map((status) => {
+                      const count = filteredProjects.filter((project) => (project.status || "Active") === status).length;
+                      const label = status === "Active" ? "Active Projects" : status === "On Hold" ? "On Hold Projects" : "Offboarded Projects";
+                      const selected = projectStatusTab === status;
+                      return (
+                        <button
+                          key={status}
+                          type="button"
+                          onClick={() => setProjectStatusTab(status)}
+                          aria-pressed={selected}
+                          className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${selected ? "border-[#0263b7] text-[#0263b7]" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"}`}
+                        >
+                          {label}
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] ${selected ? "bg-blue-50 text-[#0263b7]" : "bg-slate-100 text-slate-500"}`}>{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                   <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
                     <div className="relative w-full max-w-md">
                       <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -2762,13 +2787,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(["Active", "On Hold", "Offboarded"] as const).map((projectStatus) => {
-                      const statusProjects = filteredProjects.filter((project) => (project.status || "Active") === projectStatus);
-                      if (!statusProjects.length) return null;
-                      const statusLabel = projectStatus === "Active" ? "Active Projects" : projectStatus === "On Hold" ? "On Hold Projects" : "Offboarded Projects";
-                      return <Fragment key={projectStatus}>
-                    <tr className="bg-slate-50"><td colSpan={9} className="px-4 py-2.5 font-bold text-slate-800">{statusLabel}<span className="ml-2 rounded-full bg-white px-2 py-0.5 text-[11px] text-slate-500">{statusProjects.length}</span></td></tr>
-                    {statusProjects.map((p) => {
+                    {visibleProjects.map((p) => {
                       const socialLinks = (
                         [
                           ["Instagram", p.instagram_url],
@@ -2980,9 +2999,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                       </tr>
                       );
                     })}
-                    </Fragment>;
-                    })}
-                    {filteredProjects.length === 0 && (
+                    {visibleProjects.length === 0 && (
                       <tr>
                         <td
                           colSpan={9}

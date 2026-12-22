@@ -1120,6 +1120,11 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       icon: <LayoutDashboard className="w-4 h-4" />,
     },
     {
+      id: "my_todo",
+      label: "My Todo",
+      icon: <ListTodo className="w-4 h-4" />,
+    },
+    {
       id: "tasks",
       label: canManageTasks ? "Tasks" : initialUser.role === "Client" ? "Project Tasks" : "My Tasks",
       icon: <CheckSquare className="w-4 h-4" />,
@@ -1240,11 +1245,6 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       label: "Organizations",
       icon: <Building2 className="w-4 h-4" />,
       superAdminOnly: true,
-    },
-    {
-      id: "my_todo",
-      label: "My Todo",
-      icon: <ListTodo className="w-4 h-4" />,
     },
     {
       id: "budget_tracker",

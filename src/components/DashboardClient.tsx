@@ -2113,7 +2113,7 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
                                       </button>
                                     </>
                                   )}
-                                  {isAdmin && (
+                                  {(isAdmin || initialUser.role === "Social Media Manager") && (
                                     <button
                                       onClick={() => handleDeleteTask(t.id)}
                                       title="Delete"

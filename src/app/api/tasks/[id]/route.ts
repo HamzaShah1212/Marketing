@@ -414,9 +414,10 @@ export async function DELETE(
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+  const isSocialMediaManager = session.role === "Social Media Manager";
+  if (session.role !== "Admin" && session.role !== "SuperAdmin" && !isSocialMediaManager) {
     return NextResponse.json(
-      { error: "Only Admins can delete tasks." },
+      { error: "You do not have permission to delete tasks." },
       { status: 403 }
     );
   }
@@ -428,6 +429,24 @@ export async function DELETE(
   }
 
   const db = await ensureDbInitialized();
+  const taskRes = await db.execute({
+    sql: "SELECT id, project_id, organization_id FROM tasks WHERE id = ? LIMIT 1",
+    args: [taskId],
+  });
+  const task = taskRes.rows[0];
+  if (!task) {
+    return NextResponse.json({ error: "Task not found" }, { status: 404 });
+  }
+  if (isSocialMediaManager && !(await clientCanAccessTask(db, session, taskId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (
+    session.role !== "SuperAdmin" &&
+    session.organization_id &&
+    Number(task.organization_id) !== session.organization_id
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   await db.execute({ sql: "DELETE FROM tasks WHERE id = ?", args: [taskId] });
   return NextResponse.json({ success: true });
 }

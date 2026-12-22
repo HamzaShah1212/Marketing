@@ -55,6 +55,8 @@ export default function TeamChatView({
     name: string;
   } | null>(null);
   const lastMsgIdRef = useRef<number | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
 
   const loadChat = useCallback(
     async (withId?: number) => {
@@ -113,6 +115,7 @@ export default function TeamChatView({
   );
 
   useEffect(() => {
+    shouldAutoScrollRef.current = true;
     let active = true;
     const run = async () => {
       if (active) await loadChat(selectedPerson?.id);
@@ -124,6 +127,17 @@ export default function TeamChatView({
       clearInterval(timer);
     };
   }, [loadChat, selectedPerson?.id]);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (shouldAutoScrollRef.current || distanceFromBottom < 120) {
+      container.scrollTop = container.scrollHeight;
+      shouldAutoScrollRef.current = false;
+    }
+  }, [messages, selectedPerson?.id]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -153,6 +167,7 @@ export default function TeamChatView({
       if (res.ok) {
         setText("");
         setSelectedFile(null);
+        shouldAutoScrollRef.current = true;
         await loadChat(selectedPerson.id);
       }
     } finally {
@@ -207,9 +222,9 @@ export default function TeamChatView({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[540px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:h-[calc(100vh-180px)] lg:min-h-[540px]">
         {/* Left People List */}
-        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden min-h-[320px] max-h-[420px] lg:max-h-none lg:h-full lg:min-h-0">
           <div className="p-4 border-b border-slate-200">
             <h3 className="font-bold text-slate-900 text-sm">People</h3>
             <p className="text-xs text-slate-500 mb-3">
@@ -281,7 +296,7 @@ export default function TeamChatView({
         </div>
 
         {/* Right Conversation Panel */}
-        <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+        <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden min-h-[460px] lg:h-full lg:min-h-0">
           {!selectedPerson ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
               <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
@@ -309,7 +324,10 @@ export default function TeamChatView({
                 </div>
               </div>
 
-              <div className="flex-1 p-5 overflow-y-auto space-y-3 max-h-[400px] bg-slate-50/40">
+              <div
+                ref={messagesContainerRef}
+                className="flex-1 min-h-0 p-5 overflow-y-auto space-y-3 bg-slate-50/40"
+              >
                 {messages.length === 0 ? (
                   <p className="text-center text-xs text-slate-400 py-12">
                     No messages yet. Say hello to {selectedPerson.name}!

@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, Edit3, ListTodo, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { AlarmClock, CalendarDays, Check, CheckCheck, Circle, Edit3, ListTodo, Plus, RotateCcw, Trash2, Users } from "lucide-react";
+
+const LEAD_STAGES = [
+  "New lead",
+  "Lead in discussion",
+  "Lead proposal",
+  "Meeting",
+  "Lead follow up",
+] as const;
 
 interface TodoItem {
   id: number;
@@ -43,7 +51,7 @@ export default function MyTodoView() {
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
-  const [category, setCategory] = useState("General");
+  const [leadStage, setLeadStage] = useState<string>("New lead");
   const [mainTab, setMainTab] = useState<"mytodo" | "leads">("mytodo");
   const [filter, setFilter] = useState<TodoFilter>("All");
   const [loading, setLoading] = useState(true);
@@ -70,8 +78,29 @@ export default function MyTodoView() {
   }, []);
 
   useEffect(() => {
-    void loadTodos();
-  }, [loadTodos]);
+    let active = true;
+    async function init() {
+      try {
+        const response = await fetch("/api/personal-todos");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load todos.");
+        if (active) {
+          setTodos(data.todos || []);
+          setError("");
+        }
+      } catch (cause) {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "Could not load todos.");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const counts = useMemo(() => ({
     All: todos.filter((t) => !t.category || t.category === "General").length,
@@ -126,9 +155,12 @@ export default function MyTodoView() {
     if (!title.trim()) return;
     setSaving(true);
     setError("");
-    const targetCategory = ["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter)
-      ? filter
-      : category;
+    const targetCategory =
+      mainTab === "mytodo"
+        ? "General"
+        : LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number])
+          ? filter
+          : leadStage;
     try {
       const response = await fetch("/api/personal-todos", {
         method: "POST",
@@ -205,77 +237,100 @@ export default function MyTodoView() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5">
       <header className="rounded-2xl bg-gradient-to-r from-[#075985] via-[#0369a1] to-[#0284c7] px-6 py-6 text-white shadow-sm sm:px-8">
-        <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-white/15 p-2.5"><ListTodo className="h-6 w-6" /></div>
-          <div>
-            <h1 className="text-2xl font-bold">My Todo</h1>
-            <p className="mt-1 text-sm text-sky-100">Your personal checklist, organized by due date.</p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-white/15 p-2.5">
+              {mainTab === "leads" ? <Users className="h-6 w-6" /> : <ListTodo className="h-6 w-6" />}
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold">{mainTab === "leads" ? "Leads" : "My Todo"}</h1>
+              <p className="mt-1 text-sm text-sky-100">
+                {mainTab === "leads"
+                  ? "Track your leads, stages, meetings, and follow-ups."
+                  : "Your personal checklist, organized by due date."}
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex self-start rounded-xl bg-white/15 p-1 backdrop-blur-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMainTab("mytodo");
+                setFilter("All");
+                setEditingTodoId(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                mainTab === "mytodo" ? "bg-white text-sky-800 shadow-xs" : "text-white/90 hover:bg-white/10"
+              }`}
+            >
+              <ListTodo className="h-3.5 w-3.5" />
+              My Todo ({counts.General})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMainTab("leads");
+                setFilter("All Leads");
+                setEditingTodoId(null);
+              }}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                mainTab === "leads" ? "bg-white text-sky-800 shadow-xs" : "text-white/90 hover:bg-white/10"
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              Leads ({counts["All Leads"]})
+            </button>
           </div>
         </div>
       </header>
 
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
-      {/* Primary Top Tabs: My Todo & Leads */}
-      <div className="flex border-b border-slate-200 gap-6">
-        <button
-          type="button"
-          onClick={() => {
-            setMainTab("mytodo");
-            setFilter("All");
-          }}
-          className={`pb-3 text-sm font-bold transition border-b-2 ${mainTab === "mytodo" ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
-        >
-          My Todo ({counts.General})
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMainTab("leads");
-            setFilter("All Leads");
-          }}
-          className={`pb-3 text-sm font-bold transition border-b-2 ${mainTab === "leads" ? "border-sky-600 text-sky-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}
-        >
-          Leads ({counts["All Leads"]})
-        </button>
-      </div>
-
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <form onSubmit={addTodo} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_170px_170px_auto]">
+        <form
+          onSubmit={addTodo}
+          className={`grid gap-3 ${
+            mainTab === "leads"
+              ? "md:grid-cols-[minmax(0,1fr)_180px_170px_auto]"
+              : "md:grid-cols-[minmax(0,1fr)_180px_auto]"
+          }`}
+        >
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={500}
             required
-            aria-label="Todo description"
-            placeholder={mainTab === "leads" ? "What is the lead update?" : "What do you need to do?"}
+            aria-label={mainTab === "leads" ? "Lead description" : "Todo description"}
+            placeholder={mainTab === "leads" ? "Add lead name, company, or follow-up note..." : "What do you need to do?"}
             className="min-w-0 rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
           />
-          <select
-            value={mainTab === "leads" && ["New lead", "Lead in discussion", "Lead proposal", "Meeting", "Lead follow up"].includes(filter) ? filter : category}
-            onChange={(e) => setCategory(e.target.value)}
-            aria-label="Todo category"
-            className="rounded-xl border border-slate-300 px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 bg-white"
-          >
-            <option value="General">General</option>
-            <option value="New lead">New lead</option>
-            <option value="Lead in discussion">Lead in discussion</option>
-            <option value="Lead proposal">Lead proposal</option>
-            <option value="Meeting">Meeting</option>
-            <option value="Lead follow up">Lead follow up</option>
-          </select>
+          {mainTab === "leads" && (
+            <select
+              value={LEAD_STAGES.includes(filter as (typeof LEAD_STAGES)[number]) ? filter : leadStage}
+              onChange={(e) => setLeadStage(e.target.value)}
+              aria-label="Lead stage"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+            >
+              {LEAD_STAGES.map((stage) => (
+                <option key={stage} value={stage}>
+                  {stage}
+                </option>
+              ))}
+            </select>
+          )}
           <label className="relative">
             <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="date"
               value={dueDate}
               onChange={(event) => setDueDate(event.target.value)}
-              aria-label="Todo due date"
+              aria-label={mainTab === "leads" ? "Follow-up date" : "Todo due date"}
               className="w-full rounded-xl border border-slate-300 py-3 pl-9 pr-3 text-sm text-slate-700 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
             />
           </label>
           <button type="submit" disabled={saving || !title.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0871bd] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#055b98] disabled:cursor-not-allowed disabled:opacity-50">
-            <Plus className="h-4 w-4" />{saving ? "Adding..." : mainTab === "leads" ? "Add Lead Item" : "Add Todo"}
+            <Plus className="h-4 w-4" />{saving ? "Adding..." : mainTab === "leads" ? "Add Lead" : "Add Todo"}
           </button>
         </form>
       </section>
@@ -323,18 +378,19 @@ export default function MyTodoView() {
                               className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm outline-none focus:border-sky-500"
                               placeholder="Todo title"
                             />
-                            <select
-                              value={editCategory}
-                              onChange={(e) => setEditCategory(e.target.value)}
-                              className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
-                            >
-                              <option value="General">General</option>
-                              <option value="New lead">New lead</option>
-                              <option value="Lead in discussion">Lead in discussion</option>
-                              <option value="Lead proposal">Lead proposal</option>
-                              <option value="Meeting">Meeting</option>
-                              <option value="Lead follow up">Lead follow up</option>
-                            </select>
+                            {mainTab === "leads" && (
+                              <select
+                                value={editCategory}
+                                onChange={(e) => setEditCategory(e.target.value)}
+                                className="rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-700 bg-white"
+                              >
+                                {LEAD_STAGES.map((stage) => (
+                                  <option key={stage} value={stage}>
+                                    {stage}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                             <input
                               type="date"
                               value={editDueDate}
@@ -406,9 +462,25 @@ export default function MyTodoView() {
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center shadow-sm">
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-700"><ListTodo className="h-6 w-6" /></div>
-          <h2 className="mt-3 font-semibold text-slate-800">{filter === "All" ? "Your todo list is clear" : `No ${filter.toLowerCase()} todos`}</h2>
-          <p className="mt-1 text-sm text-slate-500">{filter === "All" ? "Add a todo above and choose a due date to keep your day organized." : "Try another filter or add a new todo above."}</p>
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-sky-50 text-sky-700">
+            {mainTab === "leads" ? <Users className="h-6 w-6" /> : <ListTodo className="h-6 w-6" />}
+          </div>
+          <h2 className="mt-3 font-semibold text-slate-800">
+            {mainTab === "leads"
+              ? filter === "All Leads"
+                ? "No leads added yet"
+                : `No ${filter.toLowerCase()} leads`
+              : filter === "All"
+                ? "Your todo list is clear"
+                : `No ${filter.toLowerCase()} todos`}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {mainTab === "leads"
+              ? "Add a lead above, choose its stage, and set a follow-up date."
+              : filter === "All"
+                ? "Add a todo above and choose a due date to keep your day organized."
+                : "Try another filter or add a new todo above."}
+          </p>
         </div>
       )}
     </div>

@@ -6,6 +6,7 @@ import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { clientCanAccessTask } from "@/lib/client-access";
 import { getUploadDirectory, getUploadPath } from "@/lib/uploads";
+import { isTaskManagerRole } from "@/lib/types";
 
 export async function POST(
   req: NextRequest,
@@ -41,7 +42,7 @@ export async function POST(
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    if (session.role !== "Admin" && session.role !== "Client" && Number(task.assigned_to) !== session.id) {
+    if (!isTaskManagerRole(session.role) && session.role !== "Client" && Number(task.assigned_to) !== session.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
   }
@@ -169,6 +170,9 @@ export async function DELETE(
   }
 
   if (session.role !== "SuperAdmin") {
+    if (!(await clientCanAccessTask(db, session, taskId))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     if (
       session.organization_id &&
       Number(fileRow.organization_id) !== session.organization_id
@@ -176,7 +180,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (
-      session.role !== "Admin" &&
+      !isTaskManagerRole(session.role) &&
       Number(fileRow.uploaded_by) !== session.id
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

@@ -59,6 +59,7 @@ export default function ProjectFilesView({
 }) {
   const isAdmin = userRole === "Admin" || userRole === "SuperAdmin";
   const isClient = userRole === "Client";
+  const canAddFiles = isAdmin || isClient || userRole === "Social Media Manager" || userRole === "Performance Marketer";
 
   const [selectedProjectId, setSelectedProjectId] = useState<number>(
     projects[0]?.id || 0
@@ -235,7 +236,7 @@ export default function ProjectFilesView({
               ))}
             </select>
           </div>
-          {(isAdmin || isClient) && (
+          {canAddFiles && (
             <button
               onClick={() => setAddModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"

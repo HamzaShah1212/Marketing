@@ -6,6 +6,7 @@ import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 import { getUploadDirectory } from "@/lib/uploads";
 import { clientCanAccessProject } from "@/lib/client-access";
+import { isTaskManagerRole } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionUser();
@@ -105,9 +106,9 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (session.role !== "Admin" && session.role !== "SuperAdmin" && session.role !== "Client") {
+  if (!isTaskManagerRole(session.role) && session.role !== "Client") {
     return NextResponse.json(
-      { error: "Only Admins can add or modify project files." },
+      { error: "Only Admins or managers can add or modify project files." },
       { status: 403 }
     );
   }

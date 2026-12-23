@@ -82,6 +82,7 @@ export default function ProjectFilesView({
   const [resCategory, setResCategory] = useState("Drive");
   const [resDesc, setResDesc] = useState("");
   const [resFile, setResFile] = useState<File | null>(null);
+  const [editingResource, setEditingResource] = useState<ProjectResource | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Edit Meta Modal
@@ -129,7 +130,20 @@ export default function ProjectFilesView({
     setSaving(true);
     try {
       let res: Response;
-      if (resFile) {
+      if (editingResource) {
+        res = await fetch("/api/project-files", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "edit_resource",
+            id: editingResource.id,
+            title: resTitle.trim(),
+            url: resUrl.trim(),
+            category: resCategory,
+            description: resDesc.trim(),
+          }),
+        });
+      } else if (resFile) {
         const fd = new FormData();
         fd.append("project_id", String(selectedProjectId));
         fd.append("title", resTitle.trim());
@@ -158,7 +172,8 @@ export default function ProjectFilesView({
         setResUrl("");
         setResDesc("");
         setResFile(null);
-        onNotify("Project resource added!");
+        setEditingResource(null);
+        onNotify(editingResource ? "Project resource updated!" : "Project resource added!");
         await loadProjectFiles();
       } else {
         const d = await res.json();
@@ -191,6 +206,26 @@ export default function ProjectFilesView({
       onNotify("Resource removed.");
       await loadProjectFiles();
     }
+  }
+
+  function openEditResource(resource: ProjectResource) {
+    setEditingResource(resource);
+    setResTitle(resource.title);
+    setResUrl(resource.url || "");
+    setResCategory(resource.category);
+    setResDesc(resource.description || "");
+    setResFile(null);
+    setAddModalOpen(true);
+  }
+
+  function openAddResource() {
+    setEditingResource(null);
+    setResTitle("");
+    setResUrl("");
+    setResCategory("Drive");
+    setResDesc("");
+    setResFile(null);
+    setAddModalOpen(true);
   }
 
   const filteredResources = resources.filter((r) => {
@@ -251,7 +286,7 @@ export default function ProjectFilesView({
           </div>
           {canAddFiles && (
             <button
-              onClick={() => setAddModalOpen(true)}
+              onClick={openAddResource}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -481,6 +516,7 @@ export default function ProjectFilesView({
                       <th className="px-4 py-3">Type</th>
                       <th className="px-4 py-3">Title & Details</th>
                       <th className="px-4 py-3">URL / File</th>
+                      <th className="px-4 py-3">Added On</th>
                       <th className="px-4 py-3">Added By</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
@@ -523,6 +559,9 @@ export default function ProjectFilesView({
                             "—"
                           )}
                         </td>
+                        <td className="px-4 py-3 whitespace-nowrap text-slate-600">
+                          {r.created_at ? new Date(`${r.created_at.slice(0, 10)}T00:00:00`).toLocaleDateString() : "—"}
+                        </td>
                         <td className="px-4 py-3 text-slate-600">
                           {r.creator_name}
                         </td>
@@ -546,6 +585,14 @@ export default function ProjectFilesView({
                               </button>
                             )}
                             {isAdmin && (
+                              <>
+                              <button
+                                onClick={() => openEditResource(r)}
+                                title="Edit"
+                                className="p-1.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
                               <button
                                 onClick={() => handleDelete(r.id)}
                                 title="Delete"
@@ -553,6 +600,7 @@ export default function ProjectFilesView({
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -622,10 +670,10 @@ export default function ProjectFilesView({
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
               <h3 className="text-base font-bold text-slate-900">
-                Add Link or File to {selectedProject?.name}
+                {editingResource ? "Edit Resource in" : "Add Link or File to"} {selectedProject?.name}
               </h3>
               <button
-                onClick={() => setAddModalOpen(false)}
+                onClick={() => { setAddModalOpen(false); setEditingResource(null); }}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -670,7 +718,7 @@ export default function ProjectFilesView({
                 </label>
                 <input
                   type="url"
-                  required={!resFile}
+                  required={!resFile && !editingResource?.file_name}
                   value={resUrl}
                   onChange={(e) => setResUrl(e.target.value)}
                   placeholder="https://drive.google.com/..."
@@ -678,7 +726,7 @@ export default function ProjectFilesView({
                 />
               </div>
 
-              <div>
+              {!editingResource && <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Or Upload File (Optional)
                 </label>
@@ -692,7 +740,7 @@ export default function ProjectFilesView({
                     onChange={(e) => setResFile(e.target.files?.[0] || null)}
                   />
                 </label>
-              </div>
+              </div>}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -710,7 +758,7 @@ export default function ProjectFilesView({
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
-                  onClick={() => setAddModalOpen(false)}
+                  onClick={() => { setAddModalOpen(false); setEditingResource(null); setResTitle(""); setResUrl(""); setResDesc(""); setResFile(null); }}
                   className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
                   Cancel
@@ -720,7 +768,7 @@ export default function ProjectFilesView({
                   disabled={saving}
                   className="px-4 py-2 rounded-lg bg-[#0263b7] hover:bg-[#025197] text-white text-xs font-semibold cursor-pointer"
                 >
-                  {saving ? "Saving..." : "Save Resource"}
+                  {saving ? "Saving..." : editingResource ? "Save Changes" : "Save Resource"}
                 </button>
               </div>
             </form>

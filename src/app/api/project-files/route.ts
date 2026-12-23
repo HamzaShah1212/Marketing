@@ -208,6 +208,43 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
 
+    if (body.action === "edit_resource") {
+      if (session.role !== "Admin" && session.role !== "SuperAdmin") {
+        return NextResponse.json({ error: "Only Admins can edit project resources." }, { status: 403 });
+      }
+      const id = Number(body.id);
+      const title = String(body.title || "").trim();
+      const url = String(body.url || "").trim();
+      const category = String(body.category || "Drive").trim();
+      const description = String(body.description || "").trim();
+      if (!id || !title) return NextResponse.json({ error: "Resource ID and title are required." }, { status: 400 });
+      if (url) {
+        try {
+          const parsedUrl = new URL(url);
+          if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") throw new Error("Invalid protocol");
+        } catch {
+          return NextResponse.json({ error: "Enter a valid HTTP or HTTPS link." }, { status: 400 });
+        }
+      }
+      const existing = await db.execute({
+        sql: `SELECT pr.id, pr.file_name, p.organization_id
+              FROM project_resources pr JOIN projects p ON p.id = pr.project_id
+              WHERE pr.id = ? LIMIT 1`,
+        args: [id],
+      });
+      const resource = existing.rows[0];
+      if (!resource) return NextResponse.json({ error: "Resource not found." }, { status: 404 });
+      if (session.role !== "SuperAdmin" && Number(resource.organization_id) !== session.organization_id) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      if (!url && !resource.file_name) return NextResponse.json({ error: "A resource must have a URL or uploaded file." }, { status: 400 });
+      await db.execute({
+        sql: "UPDATE project_resources SET title = ?, url = ?, category = ?, description = ? WHERE id = ?",
+        args: [title, url || null, category || "Drive", description || null, id],
+      });
+      return NextResponse.json({ success: true });
+    }
+
     // Update project_meta (Primary URLs, Scope, Colors)
     if (body.action === "save_meta") {
       if (session.role !== "Admin" && session.role !== "SuperAdmin") {

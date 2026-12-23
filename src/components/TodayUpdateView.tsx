@@ -96,6 +96,7 @@ export default function TodayUpdateView({
 }: TodayUpdateViewProps) {
   const canSubmit = currentUser.role === "Employee" || currentUser.role === "Social Media Manager";
   const [updates, setUpdates] = useState<DailyUpdate[]>([]);
+  const [selectedUpdate, setSelectedUpdate] = useState<DailyUpdate | null>(null);
   const [workDate, setWorkDate] = useState(localDateKey());
   const [summary, setSummary] = useState("");
   const [details, setDetails] = useState("");
@@ -133,11 +134,14 @@ export default function TodayUpdateView({
   const employees = useMemo(() => {
     return users.filter(
       (u) =>
-        u.status === "Active" &&
         u.role !== "SuperAdmin" &&
         u.role !== "Client"
     );
   }, [users]);
+
+  const visibleUpdates = canSubmit
+    ? updates
+    : updates.filter((update) => employeeFilter === "All" || String(update.user_id) === employeeFilter);
 
   const completedOnDateTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -284,7 +288,8 @@ export default function TodayUpdateView({
         </div>
         <div className="flex items-center gap-3"><button disabled={saving} className="rounded-lg bg-[#0263b7] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving?"Submitting…":"Submit daily update"}</button>{saveMessage&&<span role="status" className="text-sm text-slate-600">{saveMessage}</span>}</div>
       </form>}
-      {updates.length > 0 && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-bold text-slate-900">{canSubmit ? "My Submitted Updates" : "Employee Daily Work Updates"}</h2><div className="space-y-3">{updates.map(update=><article key={update.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold text-slate-900">{update.summary}</h3><p className="text-xs text-slate-500">{update.employee_name} · {update.employee_role} · {update.work_date}</p></div></div><p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{update.details}</p>{update.custom_fields?.length>0&&<div className="mt-3 flex flex-wrap gap-2">{update.custom_fields.map((field,i)=><span key={i} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs text-slate-700"><b>{field.label}:</b> {field.value}</span>)}</div>}{update.links?.length>0&&<div className="mt-3 flex flex-wrap gap-2">{update.links.map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700"><ExternalLink className="h-3.5 w-3.5"/>Shared file / Drive link {i+1}</a>)}</div>}</article>)}</div></section>}
+      {visibleUpdates.length > 0 && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-bold text-slate-900">{canSubmit ? "My Submitted Updates" : "Employee Daily Work Updates"}</h2><div className="space-y-3">{visibleUpdates.map(update=><article key={update.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><h3 className="font-semibold text-slate-900">{update.summary}</h3><p className="text-xs text-slate-500">{update.employee_name} · {update.employee_role} · {update.work_date}</p></div><button type="button" onClick={()=>setSelectedUpdate(update)} className="rounded-lg bg-[#0263b7] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">View Today Details</button></article>)}</div></section>}
+      {selectedUpdate && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event)=>{if(event.target===event.currentTarget)setSelectedUpdate(null);}}><section role="dialog" aria-modal="true" aria-labelledby="daily-update-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">{selectedUpdate.employee_name} · {selectedUpdate.employee_role} · {selectedUpdate.work_date}</p><h2 id="daily-update-title" className="mt-1 text-xl font-bold text-slate-900">{selectedUpdate.summary}</h2></div><button type="button" onClick={()=>setSelectedUpdate(null)} aria-label="Close details" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">Close</button></div><div className="mt-5"><h3 className="text-sm font-bold text-slate-700">Today&apos;s work</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selectedUpdate.details}</p></div>{selectedUpdate.custom_fields?.length>0&&<div className="mt-5"><h3 className="text-sm font-bold text-slate-700">Additional details</h3><dl className="mt-2 grid gap-2 sm:grid-cols-2">{selectedUpdate.custom_fields.map((field,i)=><div key={i} className="rounded-lg bg-slate-50 p-3"><dt className="text-xs font-semibold text-slate-500">{field.label}</dt><dd className="mt-1 text-sm text-slate-800">{field.value}</dd></div>)}</dl></div>}{selectedUpdate.links?.length>0&&<div className="mt-5"><h3 className="text-sm font-bold text-slate-700">Shared files and Drive links</h3><div className="mt-2 space-y-2">{selectedUpdate.links.map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 break-all rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm font-medium text-blue-700"><ExternalLink className="h-4 w-4 shrink-0"/>Link {i+1}: {url}</a>)}</div></div>}</section></div>}
       {!canSubmit && <>
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

@@ -102,13 +102,13 @@ export async function GET(req: NextRequest) {
         FROM chat_messages
         WHERE (sender_id = ? AND receiver_id = ?)
            OR (sender_id = ? AND receiver_id = ?)
-        ORDER BY id ASC
+        ORDER BY id DESC
         LIMIT 200
       `,
       args: [session.id, withUserId, withUserId, session.id],
     });
 
-    messages = msgRes.rows.map((m) => ({
+    messages = [...msgRes.rows].reverse().map((m) => ({
       id: Number(m.id),
       sender_id: Number(m.sender_id),
       receiver_id: Number(m.receiver_id),

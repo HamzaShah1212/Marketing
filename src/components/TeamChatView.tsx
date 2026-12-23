@@ -46,6 +46,7 @@ export default function TeamChatView({
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const [selectedPerson, setSelectedPerson] = useState<ChatPerson | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [loadedPersonId, setLoadedPersonId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [text, setText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -106,6 +107,7 @@ export default function TeamChatView({
           }
           lastMsgIdRef.current = latest ? latest.id : 0;
           setMessages(msgs);
+          setLoadedPersonId(withId);
         }
       } catch {
         // ignore polling error
@@ -130,14 +132,14 @@ export default function TeamChatView({
 
   useEffect(() => {
     const container = messagesContainerRef.current;
-    if (!container) return;
+    if (!container || !selectedPerson || loadedPersonId !== selectedPerson.id || messages.length === 0) return;
     const distanceFromBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight;
     if (shouldAutoScrollRef.current || distanceFromBottom < 120) {
       container.scrollTop = container.scrollHeight;
       shouldAutoScrollRef.current = false;
     }
-  }, [messages, selectedPerson?.id]);
+  }, [messages, loadedPersonId, selectedPerson?.id]);
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();

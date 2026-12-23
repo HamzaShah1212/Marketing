@@ -1152,7 +1152,6 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
       id: "today_update",
       label: "Today Update",
       icon: <CheckCircle2 className="w-4 h-4" />,
-      adminOnly: true,
     },
     {
       id: "content_plan",
@@ -3096,11 +3095,12 @@ export default function DashboardClient({ initialUser }: DashboardClientProps) {
 
           {activeTab === "my_todo" && <MyTodoView currentUserId={initialUser.id} />}
 
-          {activeTab === "today_update" && isAdmin && (
+          {activeTab === "today_update" && (isAdmin || initialUser.role === "Employee" || initialUser.role === "Social Media Manager") && (
             <TodayUpdateView
               tasks={tasks}
               users={users}
               projects={projects}
+              currentUser={initialUser}
               onOpenTask={(taskId) => setDetailTaskId(taskId)}
             />
           )}

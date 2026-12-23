@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, type FormEvent } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -11,16 +11,23 @@ import {
   UserCheck,
   UserX,
   Clock,
+  Plus,
+  Trash2,
+  ExternalLink,
 } from "lucide-react";
 import type { TaskDTO, UserDTO, ProjectDTO } from "@/lib/types";
 import { toUtcIsoString } from "@/lib/date-time";
 import { StatusBadge, PriorityBadge } from "./badges";
+import type { SessionUser } from "@/lib/auth";
+
+interface DailyUpdate { id: number; user_id: number; employee_name: string; employee_role: string; work_date: string; summary: string; details: string; links: string[]; custom_fields: {label:string;value:string}[]; }
 
 interface TodayUpdateViewProps {
   tasks: TaskDTO[];
   users: UserDTO[];
   projects: ProjectDTO[];
   onOpenTask: (taskId: number) => void;
+  currentUser: SessionUser;
 }
 
 function localDateKey(date = new Date()) {
@@ -85,7 +92,32 @@ export default function TodayUpdateView({
   users,
   projects,
   onOpenTask,
+  currentUser,
 }: TodayUpdateViewProps) {
+  const canSubmit = currentUser.role === "Employee" || currentUser.role === "Social Media Manager";
+  const [updates, setUpdates] = useState<DailyUpdate[]>([]);
+  const [workDate, setWorkDate] = useState(localDateKey());
+  const [summary, setSummary] = useState("");
+  const [details, setDetails] = useState("");
+  const [links, setLinks] = useState<string[]>([""]);
+  const [fields, setFields] = useState<{label:string;value:string}[]>([{label:"",value:""}]);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const loadUpdates = async () => {
+    const response = await fetch("/api/today-updates");
+    if (response.ok) setUpdates((await response.json()).updates);
+  };
+  useEffect(() => { void loadUpdates(); }, []);
+  async function submitDailyUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setSaveMessage("");
+    try {
+      const response = await fetch("/api/today-updates", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({work_date:workDate,summary,details,links:links.map(x=>x.trim()).filter(Boolean),custom_fields:fields.filter(x=>x.label.trim()&&x.value.trim())}) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save report");
+      setSummary(""); setDetails(""); setLinks([""]); setFields([{label:"",value:""}]); setSaveMessage("Daily update submitted."); await loadUpdates();
+    } catch (error) { setSaveMessage(error instanceof Error ? error.message : "Could not save report."); }
+    finally { setSaving(false); }
+  }
   const todayStr = localDateKey();
   const [activeTab, setActiveTab] = useState<"completed" | "approved">("completed");
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -239,6 +271,21 @@ export default function TodayUpdateView({
 
   return (
     <div className="space-y-6">
+      {canSubmit && <form onSubmit={submitDailyUpdate} className="rounded-2xl border border-blue-200 bg-blue-50/60 p-5 shadow-sm space-y-4">
+        <div><h2 className="text-lg font-bold text-slate-900">My Daily Work Update</h2><p className="text-sm text-slate-600">Share the work you completed today with your admin.</p></div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="text-xs font-semibold text-slate-600">Work date<input required type="date" value={workDate} onChange={e=>setWorkDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
+          <label className="md:col-span-2 text-xs font-semibold text-slate-600">Work summary<input required maxLength={250} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="e.g. Published 3 Instagram posts and replied to comments" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
+        </div>
+        <label className="block text-xs font-semibold text-slate-600">What did you work on?<textarea required maxLength={10000} rows={4} value={details} onChange={e=>setDetails(e.target.value)} placeholder="Describe completed work, results, and anything that needs follow-up…" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-700">Drive / shared links</h3><button type="button" onClick={()=>setLinks([...links,""])} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700"><Plus className="h-3.5 w-3.5"/>Add link</button></div>{links.map((link,i)=><div key={i} className="flex gap-2"><input type="url" value={link} onChange={e=>setLinks(links.map((v,j)=>j===i?e.target.value:v))} placeholder="https://drive.google.com/..." className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><button type="button" aria-label="Remove link" onClick={()=>setLinks(links.filter((_,j)=>j!==i))} className="rounded-lg border border-slate-200 bg-white px-2 text-slate-500"><Trash2 className="h-4 w-4"/></button></div>)}</div>
+          <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-700">Extra fields</h3><button type="button" onClick={()=>setFields([...fields,{label:"",value:""}])} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700"><Plus className="h-3.5 w-3.5"/>Add field</button></div>{fields.map((field,i)=><div key={i} className="flex gap-2"><input value={field.label} onChange={e=>setFields(fields.map((v,j)=>j===i?{...v,label:e.target.value}:v))} placeholder="Field name" className="min-w-0 w-1/3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><input value={field.value} onChange={e=>setFields(fields.map((v,j)=>j===i?{...v,value:e.target.value}:v))} placeholder="Value" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><button type="button" aria-label="Remove field" onClick={()=>setFields(fields.filter((_,j)=>j!==i))} className="rounded-lg border border-slate-200 bg-white px-2 text-slate-500"><Trash2 className="h-4 w-4"/></button></div>)}</div>
+        </div>
+        <div className="flex items-center gap-3"><button disabled={saving} className="rounded-lg bg-[#0263b7] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving?"Submitting…":"Submit daily update"}</button>{saveMessage&&<span role="status" className="text-sm text-slate-600">{saveMessage}</span>}</div>
+      </form>}
+      {updates.length > 0 && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-bold text-slate-900">{canSubmit ? "My Submitted Updates" : "Employee Daily Work Updates"}</h2><div className="space-y-3">{updates.map(update=><article key={update.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold text-slate-900">{update.summary}</h3><p className="text-xs text-slate-500">{update.employee_name} · {update.employee_role} · {update.work_date}</p></div></div><p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{update.details}</p>{update.custom_fields?.length>0&&<div className="mt-3 flex flex-wrap gap-2">{update.custom_fields.map((field,i)=><span key={i} className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs text-slate-700"><b>{field.label}:</b> {field.value}</span>)}</div>}{update.links?.length>0&&<div className="mt-3 flex flex-wrap gap-2">{update.links.map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700"><ExternalLink className="h-3.5 w-3.5"/>Shared file / Drive link {i+1}</a>)}</div>}</article>)}</div></section>}
+      {!canSubmit && <>
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -730,6 +777,7 @@ export default function TodayUpdateView({
           )}
         </div>
       )}
+      </>}
     </div>
   );
 }

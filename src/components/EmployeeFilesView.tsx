@@ -13,6 +13,7 @@ interface EmployeeFileItem {
   file_name: string;
   file_path: string;
   drive_url: string | null;
+  has_file: boolean;
   file_size: number;
   notes: string | null;
   uploader_name: string;
@@ -65,8 +66,8 @@ export default function EmployeeFilesView({
 
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
-    if (!formUserId || !formTitle.trim() || (!formFile && !formDriveUrl.trim())) {
-      showToast("Please fill the required fields and add a file or Drive link.");
+    if (!formUserId || !formTitle.trim()) {
+      showToast("Please select an employee and enter a file title.");
       return;
     }
     setUploading(true);
@@ -161,7 +162,7 @@ export default function EmployeeFilesView({
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-bold text-slate-900 text-sm truncate">{file.title}</h3>
-                    <p className="text-[11px] text-slate-400 truncate">{file.drive_url ? "Google Drive link" : `${file.file_name} (${formatBytes(file.file_size)})`}</p>
+                    <p className="text-[11px] text-slate-400 truncate">{file.drive_url ? "Google Drive link" : file.has_file ? `${file.file_name} (${formatBytes(file.file_size)})` : "No attachment"}</p>
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
@@ -178,7 +179,7 @@ export default function EmployeeFilesView({
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                 <span className="text-[10px] text-slate-400">By {file.uploader_name} on {file.created_at.slice(0, 10)}</span>
                 <div className="flex items-center gap-1.5">
-                  {file.drive_url ? <a href={file.drive_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition"><ExternalLink className="w-3.5 h-3.5" /> Open Drive</a> : <a href={`/api/employee-files/download/${file.id}`} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition"><Download className="w-3.5 h-3.5" /> Download</a>}
+                  {file.drive_url ? <a href={file.drive_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition"><ExternalLink className="w-3.5 h-3.5" /> Open Drive</a> : file.has_file ? <a href={`/api/employee-files/download/${file.id}`} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition"><Download className="w-3.5 h-3.5" /> Download</a> : null}
                   {canManage && (
                     <button type="button" onClick={() => handleDelete(file.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
                       <Trash2 className="w-4 h-4" />
@@ -219,7 +220,7 @@ export default function EmployeeFilesView({
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">Or select a document file (Max 25MB)</label>
-                <input type="file" onChange={(e) => setFormFile(e.target.files?.[0] || null)} required={!formDriveUrl.trim()} className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0263b7] file:text-white hover:file:bg-[#025197] cursor-pointer" />
+                <input type="file" onChange={(e) => setFormFile(e.target.files?.[0] || null)} className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0263b7] file:text-white hover:file:bg-[#025197] cursor-pointer" />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">Notes / Description (Optional)</label>

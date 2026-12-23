@@ -44,6 +44,7 @@ export async function GET(req: NextRequest) {
     file_name: String(r.file_name),
     file_path: String(r.file_path),
     drive_url: String(r.mime_type || "") === "text/uri-list" ? String(r.file_path) : null,
+    has_file: Boolean(r.file_path) && String(r.mime_type || "") !== "text/uri-list",
     file_size: Number(r.file_size ?? 0),
     mime_type: String(r.mime_type || "application/octet-stream"),
     notes: r.notes ? String(r.notes) : null,
@@ -68,14 +69,16 @@ export async function POST(req: NextRequest) {
       const title = String(body.title || "").trim();
       const notes = String(body.notes || "").trim();
       const driveUrl = String(body.drive_url || "").trim();
-      if (!userId || !title || !driveUrl) {
-        return NextResponse.json({ error: "Employee, title, and Drive link are required." }, { status: 400 });
+      if (!userId || !title) {
+        return NextResponse.json({ error: "Employee and title are required." }, { status: 400 });
       }
-      try {
-        const parsed = new URL(driveUrl);
-        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Invalid protocol");
-      } catch {
-        return NextResponse.json({ error: "Enter a valid HTTP or HTTPS Drive link." }, { status: 400 });
+      if (driveUrl) {
+        try {
+          const parsed = new URL(driveUrl);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Invalid protocol");
+        } catch {
+          return NextResponse.json({ error: "Enter a valid HTTP or HTTPS Drive link." }, { status: 400 });
+        }
       }
       const db = await ensureDbInitialized();
       const userRes = await db.execute({ sql: "SELECT id, organization_id FROM users WHERE id = ? LIMIT 1", args: [userId] });
@@ -87,8 +90,8 @@ export async function POST(req: NextRequest) {
       const orgId = targetUser.organization_id ? Number(targetUser.organization_id) : session.organization_id || 1;
       const result = await db.execute({
         sql: `INSERT INTO employee_files (organization_id, user_id, title, file_name, file_path, file_size, mime_type, notes, uploaded_by)
-              VALUES (?, ?, ?, ?, ?, 0, 'text/uri-list', ?, ?)`,
-        args: [orgId, userId, title, "Google Drive Link", driveUrl, notes || null, session.id],
+              VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+        args: [orgId, userId, title, driveUrl ? "Google Drive Link" : "No attachment", driveUrl, driveUrl ? "text/uri-list" : "application/x-empty", notes || null, session.id],
       });
       return NextResponse.json({ id: Number(result.lastInsertRowid), success: true }, { status: 201 });
     }

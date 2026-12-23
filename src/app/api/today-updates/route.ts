@@ -3,7 +3,7 @@ import { ensureDbInitialized } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth";
 
 const managers = new Set(["Admin", "SuperAdmin"]);
-const allowedEmployees = new Set(["Employee", "Social Media Manager"]);
+const allowedReporters = new Set(["Employee", "Social Media Manager", "Admin", "SuperAdmin"]);
 
 async function prepare(db: Awaited<ReturnType<typeof ensureDbInitialized>>) {
   const mysql = Boolean(process.env.MYSQL_HOST && process.env.MYSQL_DATABASE);
@@ -23,7 +23,7 @@ async function prepare(db: Awaited<ReturnType<typeof ensureDbInitialized>>) {
 export async function GET() {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!managers.has(session.role) && !allowedEmployees.has(session.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!managers.has(session.role) && !allowedReporters.has(session.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const db = await ensureDbInitialized();
   await prepare(db);
   const rows = await db.execute({
@@ -39,7 +39,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!allowedEmployees.has(session.role)) return NextResponse.json({ error: "Only employees and Social Media Managers can submit daily updates." }, { status: 403 });
+  if (!allowedReporters.has(session.role)) return NextResponse.json({ error: "Only employees, Social Media Managers, and Admins can submit daily updates." }, { status: 403 });
   try {
     const body = await req.json();
     const summary = String(body.summary || "").trim();

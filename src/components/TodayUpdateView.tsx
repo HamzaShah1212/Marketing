@@ -14,6 +14,7 @@ import {
   Plus,
   Trash2,
   ExternalLink,
+  Pencil,
 } from "lucide-react";
 import type { TaskDTO, UserDTO, ProjectDTO } from "@/lib/types";
 import { toUtcIsoString } from "@/lib/date-time";
@@ -94,10 +95,13 @@ export default function TodayUpdateView({
   onOpenTask,
   currentUser,
 }: TodayUpdateViewProps) {
-  const canSubmit = currentUser.role === "Employee" || currentUser.role === "Social Media Manager";
+  const isAdmin = currentUser.role === "Admin" || currentUser.role === "SuperAdmin";
+  const isEmployee = currentUser.role === "Employee" || currentUser.role === "Social Media Manager";
+  const canSubmit = isAdmin || isEmployee;
   const [updates, setUpdates] = useState<DailyUpdate[]>([]);
   const [selectedUpdate, setSelectedUpdate] = useState<DailyUpdate | null>(null);
   const [reportEmployeeFilter, setReportEmployeeFilter] = useState("All");
+  const [editingUpdateId, setEditingUpdateId] = useState<number | null>(null);
   const [workDate, setWorkDate] = useState(localDateKey());
   const [summary, setSummary] = useState("");
   const [details, setDetails] = useState("");
@@ -113,12 +117,31 @@ export default function TodayUpdateView({
   async function submitDailyUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setSaveMessage("");
     try {
-      const response = await fetch("/api/today-updates", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({work_date:workDate,summary,details,links:links.map(x=>x.trim()).filter(Boolean),custom_fields:fields.filter(x=>x.label.trim()&&x.value.trim())}) });
+      const response = await fetch(editingUpdateId ? `/api/today-updates/${editingUpdateId}` : "/api/today-updates", { method:editingUpdateId ? "PATCH" : "POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({work_date:workDate,summary,details,links:links.map(x=>x.trim()).filter(Boolean),custom_fields:fields.filter(x=>x.label.trim()&&x.value.trim())}) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not save report");
-      setSummary(""); setDetails(""); setLinks([""]); setFields([{label:"",value:""}]); setSaveMessage("Daily update submitted."); await loadUpdates();
+      setSummary(""); setDetails(""); setLinks([""]); setFields([{label:"",value:""}]); setEditingUpdateId(null); setSaveMessage(editingUpdateId ? "Daily update saved." : "Daily update submitted."); await loadUpdates();
     } catch (error) { setSaveMessage(error instanceof Error ? error.message : "Could not save report."); }
     finally { setSaving(false); }
+  }
+  function editDailyUpdate(update: DailyUpdate) {
+    setEditingUpdateId(update.id);
+    setWorkDate(update.work_date.slice(0, 10));
+    setSummary(update.summary);
+    setDetails(update.details);
+    setLinks(update.links.length ? [...update.links] : [""]);
+    setFields(update.custom_fields.length ? update.custom_fields.map((field) => ({...field})) : [{label:"",value:""}]);
+    setSaveMessage("");
+    window.scrollTo({top: 0, behavior: "smooth"});
+  }
+  async function deleteDailyUpdate(update: DailyUpdate) {
+    if (!window.confirm(`Delete the daily update from ${update.employee_name} on ${update.work_date}?`)) return;
+    const response = await fetch(`/api/today-updates/${update.id}`, {method:"DELETE"});
+    const data = await response.json();
+    if (!response.ok) { setSaveMessage(data.error || "Could not delete daily update."); return; }
+    if (selectedUpdate?.id === update.id) setSelectedUpdate(null);
+    if (editingUpdateId === update.id) setEditingUpdateId(null);
+    await loadUpdates();
   }
   const todayStr = localDateKey();
   const [activeTab, setActiveTab] = useState<"completed" | "approved">("completed");
@@ -140,9 +163,9 @@ export default function TodayUpdateView({
     );
   }, [users]);
 
-  const visibleUpdates = canSubmit
-    ? updates
-    : updates.filter((update) => reportEmployeeFilter === "All" || String(update.user_id) === reportEmployeeFilter);
+  const visibleUpdates = isAdmin
+    ? updates.filter((update) => reportEmployeeFilter === "All" || String(update.user_id) === reportEmployeeFilter)
+    : updates;
 
   const completedOnDateTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -277,7 +300,7 @@ export default function TodayUpdateView({
   return (
     <div className="space-y-6">
       {canSubmit && <form onSubmit={submitDailyUpdate} className="rounded-2xl border border-blue-200 bg-blue-50/60 p-5 shadow-sm space-y-4">
-        <div><h2 className="text-lg font-bold text-slate-900">My Daily Work Update</h2><p className="text-sm text-slate-600">Share the work you completed today with your admin.</p></div>
+        <div><h2 className="text-lg font-bold text-slate-900">{editingUpdateId ? "Edit Daily Work Update" : "My Daily Work Update"}</h2><p className="text-sm text-slate-600">Share the work you completed today with your team.</p></div>
         <div className="grid gap-3 md:grid-cols-3">
           <label className="text-xs font-semibold text-slate-600">Work date<input required type="date" value={workDate} onChange={e=>setWorkDate(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
           <label className="md:col-span-2 text-xs font-semibold text-slate-600">Work summary<input required maxLength={250} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="e.g. Published 3 Instagram posts and replied to comments" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
@@ -287,12 +310,12 @@ export default function TodayUpdateView({
           <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-700">Drive / shared links</h3><button type="button" onClick={()=>setLinks([...links,""])} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700"><Plus className="h-3.5 w-3.5"/>Add link</button></div>{links.map((link,i)=><div key={i} className="flex gap-2"><input type="url" value={link} onChange={e=>setLinks(links.map((v,j)=>j===i?e.target.value:v))} placeholder="https://drive.google.com/..." className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><button type="button" aria-label="Remove link" onClick={()=>setLinks(links.filter((_,j)=>j!==i))} className="rounded-lg border border-slate-200 bg-white px-2 text-slate-500"><Trash2 className="h-4 w-4"/></button></div>)}</div>
           <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-700">Extra fields</h3><button type="button" onClick={()=>setFields([...fields,{label:"",value:""}])} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700"><Plus className="h-3.5 w-3.5"/>Add field</button></div>{fields.map((field,i)=><div key={i} className="flex gap-2"><input value={field.label} onChange={e=>setFields(fields.map((v,j)=>j===i?{...v,label:e.target.value}:v))} placeholder="Field name" className="min-w-0 w-1/3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><input value={field.value} onChange={e=>setFields(fields.map((v,j)=>j===i?{...v,value:e.target.value}:v))} placeholder="Value" className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"/><button type="button" aria-label="Remove field" onClick={()=>setFields(fields.filter((_,j)=>j!==i))} className="rounded-lg border border-slate-200 bg-white px-2 text-slate-500"><Trash2 className="h-4 w-4"/></button></div>)}</div>
         </div>
-        <div className="flex items-center gap-3"><button disabled={saving} className="rounded-lg bg-[#0263b7] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving?"Submitting…":"Submit daily update"}</button>{saveMessage&&<span role="status" className="text-sm text-slate-600">{saveMessage}</span>}</div>
+        <div className="flex items-center gap-3"><button disabled={saving} className="rounded-lg bg-[#0263b7] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving?"Saving…":editingUpdateId?"Save changes":"Submit daily update"}</button>{editingUpdateId&&<button type="button" onClick={()=>{setEditingUpdateId(null);setSummary("");setDetails("");setWorkDate(localDateKey());setLinks([""]);setFields([{label:"",value:""}]);}} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Cancel edit</button>}{saveMessage&&<span role="status" className="text-sm text-slate-600">{saveMessage}</span>}</div>
       </form>}
-      {!canSubmit && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><label className="flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-700">Select employee<select value={reportEmployeeFilter} onChange={(event)=>setReportEmployeeFilter(event.target.value)} className="min-w-56 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="All">All Employees</option>{employees.map((employee)=><option key={employee.id} value={String(employee.id)}>{employee.name} · {employee.role}</option>)}</select></label></section>}
-      {(canSubmit ? visibleUpdates.length > 0 : true) && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-bold text-slate-900">{canSubmit ? "My Submitted Updates" : "Employee Daily Work Updates"}</h2>{visibleUpdates.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No daily updates found for this employee.</p> : <div className="space-y-3">{visibleUpdates.map(update=><article key={update.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><h3 className="font-semibold text-slate-900">{update.summary}</h3><p className="text-xs text-slate-500">{update.employee_name} · {update.employee_role} · {update.work_date}</p></div><button type="button" onClick={()=>setSelectedUpdate(update)} className="rounded-lg bg-[#0263b7] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">View Today Details</button></article>)}</div>}</section>}
+      {isAdmin && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><label className="flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-700">Select employee<select value={reportEmployeeFilter} onChange={(event)=>setReportEmployeeFilter(event.target.value)} className="min-w-56 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="All">All Employees</option>{employees.map((employee)=><option key={employee.id} value={String(employee.id)}>{employee.name} · {employee.role}</option>)}</select></label></section>}
+      {(isAdmin || visibleUpdates.length > 0) && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="mb-4 text-lg font-bold text-slate-900">{isAdmin ? "Employee Daily Work Updates" : "My Submitted Updates"}</h2>{visibleUpdates.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No daily updates found for this employee.</p> : <div className="space-y-3">{visibleUpdates.map(update=><article key={update.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"><div><h3 className="font-semibold text-slate-900">{update.summary}</h3><p className="text-xs text-slate-500">{update.employee_name} · {update.employee_role} · {update.work_date}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setSelectedUpdate(update)} className="rounded-lg bg-[#0263b7] px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">View Today Details</button>{(isAdmin || update.user_id === currentUser.id) && <><button type="button" onClick={()=>editDailyUpdate(update)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><Pencil className="h-3.5 w-3.5"/>Edit</button><button type="button" onClick={()=>void deleteDailyUpdate(update)} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"><Trash2 className="h-3.5 w-3.5"/>Delete</button></>}</div></article>)}</div>}</section>}
       {selectedUpdate && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event)=>{if(event.target===event.currentTarget)setSelectedUpdate(null);}}><section role="dialog" aria-modal="true" aria-labelledby="daily-update-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">{selectedUpdate.employee_name} · {selectedUpdate.employee_role} · {selectedUpdate.work_date}</p><h2 id="daily-update-title" className="mt-1 text-xl font-bold text-slate-900">{selectedUpdate.summary}</h2></div><button type="button" onClick={()=>setSelectedUpdate(null)} aria-label="Close details" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">Close</button></div><div className="mt-5"><h3 className="text-sm font-bold text-slate-700">Today&apos;s work</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{selectedUpdate.details}</p></div>{selectedUpdate.custom_fields?.length>0&&<div className="mt-5"><h3 className="text-sm font-bold text-slate-700">Additional details</h3><dl className="mt-2 grid gap-2 sm:grid-cols-2">{selectedUpdate.custom_fields.map((field,i)=><div key={i} className="rounded-lg bg-slate-50 p-3"><dt className="text-xs font-semibold text-slate-500">{field.label}</dt><dd className="mt-1 text-sm text-slate-800">{field.value}</dd></div>)}</dl></div>}{selectedUpdate.links?.length>0&&<div className="mt-5"><h3 className="text-sm font-bold text-slate-700">Shared files and Drive links</h3><div className="mt-2 space-y-2">{selectedUpdate.links.map((url,i)=><a key={i} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-2 break-all rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm font-medium text-blue-700"><ExternalLink className="h-4 w-4 shrink-0"/>Link {i+1}: {url}</a>)}</div></div>}</section></div>}
-      {!canSubmit && <>
+      {!isEmployee && <>
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>

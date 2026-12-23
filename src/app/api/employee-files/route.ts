@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
     title: String(r.title),
     file_name: String(r.file_name),
     file_path: String(r.file_path),
+    drive_url: String(r.mime_type || "") === "text/uri-list" ? String(r.file_path) : null,
     file_size: Number(r.file_size ?? 0),
     mime_type: String(r.mime_type || "application/octet-stream"),
     notes: r.notes ? String(r.notes) : null,
@@ -60,6 +61,37 @@ export async function POST(req: NextRequest) {
   if (!isTaskManagerRole(session.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   try {
+    const contentType = req.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const body = await req.json();
+      const userId = Number(body.user_id || 0);
+      const title = String(body.title || "").trim();
+      const notes = String(body.notes || "").trim();
+      const driveUrl = String(body.drive_url || "").trim();
+      if (!userId || !title || !driveUrl) {
+        return NextResponse.json({ error: "Employee, title, and Drive link are required." }, { status: 400 });
+      }
+      try {
+        const parsed = new URL(driveUrl);
+        if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("Invalid protocol");
+      } catch {
+        return NextResponse.json({ error: "Enter a valid HTTP or HTTPS Drive link." }, { status: 400 });
+      }
+      const db = await ensureDbInitialized();
+      const userRes = await db.execute({ sql: "SELECT id, organization_id FROM users WHERE id = ? LIMIT 1", args: [userId] });
+      const targetUser = userRes.rows[0];
+      if (!targetUser) return NextResponse.json({ error: "Employee not found." }, { status: 404 });
+      if (session.role !== "SuperAdmin" && session.organization_id && Number(targetUser.organization_id) !== session.organization_id) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const orgId = targetUser.organization_id ? Number(targetUser.organization_id) : session.organization_id || 1;
+      const result = await db.execute({
+        sql: `INSERT INTO employee_files (organization_id, user_id, title, file_name, file_path, file_size, mime_type, notes, uploaded_by)
+              VALUES (?, ?, ?, ?, ?, 0, 'text/uri-list', ?, ?)`,
+        args: [orgId, userId, title, "Google Drive Link", driveUrl, notes || null, session.id],
+      });
+      return NextResponse.json({ id: Number(result.lastInsertRowid), success: true }, { status: 201 });
+    }
     const fd = await req.formData();
     const userId = Number(fd.get("user_id") || 0);
     const title = String(fd.get("title") || "").trim();

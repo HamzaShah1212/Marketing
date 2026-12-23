@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Download, FileText, Plus, Search, Trash2, Upload, User, X } from "lucide-react";
+import { Download, ExternalLink, FileText, Plus, Search, Trash2, Upload, User, X } from "lucide-react";
 import type { UserDTO } from "@/lib/types";
 
 interface EmployeeFileItem {
@@ -12,6 +12,7 @@ interface EmployeeFileItem {
   title: string;
   file_name: string;
   file_path: string;
+  drive_url: string | null;
   file_size: number;
   notes: string | null;
   uploader_name: string;
@@ -45,6 +46,7 @@ export default function EmployeeFilesView({
   const [formTitle, setFormTitle] = useState("");
   const [formNotes, setFormNotes] = useState("");
   const [formFile, setFormFile] = useState<File | null>(null);
+  const [formDriveUrl, setFormDriveUrl] = useState("");
 
   const employees = users.filter((u) => u.status === "Active" && u.role !== "SuperAdmin" && u.role !== "Client");
 
@@ -63,24 +65,20 @@ export default function EmployeeFilesView({
 
   async function handleUpload(e: React.FormEvent) {
     e.preventDefault();
-    if (!formUserId || !formTitle.trim() || !formFile) {
-      showToast("Please fill required fields and select a file.");
+    if (!formUserId || !formTitle.trim() || (!formFile && !formDriveUrl.trim())) {
+      showToast("Please fill the required fields and add a file or Drive link.");
       return;
     }
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append("user_id", formUserId);
-      fd.append("title", formTitle.trim());
-      fd.append("notes", formNotes.trim());
-      fd.append("file", formFile);
-
-      const res = await fetch("/api/employee-files", { method: "POST", body: fd });
+      const res = formFile
+        ? await fetch("/api/employee-files", { method: "POST", body: (() => { const fd = new FormData(); fd.append("user_id", formUserId); fd.append("title", formTitle.trim()); fd.append("notes", formNotes.trim()); fd.append("file", formFile); return fd; })() })
+        : await fetch("/api/employee-files", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: formUserId, title: formTitle.trim(), notes: formNotes.trim(), drive_url: formDriveUrl.trim() }) });
       const data = await res.json();
       if (res.ok) {
         showToast("Employee file uploaded successfully!");
         setUploadModalOpen(false);
-        setFormTitle(""); setFormNotes(""); setFormFile(null);
+        setFormTitle(""); setFormNotes(""); setFormFile(null); setFormDriveUrl("");
         await loadFiles();
       } else {
         showToast(data.error || "Failed to upload file.");
@@ -103,7 +101,7 @@ export default function EmployeeFilesView({
   }
 
   const filteredFiles = files.filter(
-    (f) => f.title.toLowerCase().includes(search.toLowerCase()) || f.employee_name.toLowerCase().includes(search.toLowerCase()) || f.file_name.toLowerCase().includes(search.toLowerCase())
+      (f) => f.title.toLowerCase().includes(search.toLowerCase()) || f.employee_name.toLowerCase().includes(search.toLowerCase()) || f.file_name.toLowerCase().includes(search.toLowerCase()) || (f.drive_url || "").toLowerCase().includes(search.toLowerCase())
   );
   return (
     <div className="space-y-6">
@@ -163,7 +161,7 @@ export default function EmployeeFilesView({
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-bold text-slate-900 text-sm truncate">{file.title}</h3>
-                    <p className="text-[11px] text-slate-400 truncate">{file.file_name} ({formatBytes(file.file_size)})</p>
+                    <p className="text-[11px] text-slate-400 truncate">{file.drive_url ? "Google Drive link" : `${file.file_name} (${formatBytes(file.file_size)})`}</p>
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
@@ -180,9 +178,7 @@ export default function EmployeeFilesView({
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                 <span className="text-[10px] text-slate-400">By {file.uploader_name} on {file.created_at.slice(0, 10)}</span>
                 <div className="flex items-center gap-1.5">
-                  <a href={`/api/employee-files/download/${file.id}`} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition">
-                    <Download className="w-3.5 h-3.5" /> Download
-                  </a>
+                  {file.drive_url ? <a href={file.drive_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition"><ExternalLink className="w-3.5 h-3.5" /> Open Drive</a> : <a href={`/api/employee-files/download/${file.id}`} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-50 text-[#0263b7] hover:bg-blue-100 text-xs font-semibold transition"><Download className="w-3.5 h-3.5" /> Download</a>}
                   {canManage && (
                     <button type="button" onClick={() => handleDelete(file.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
                       <Trash2 className="w-4 h-4" />
@@ -218,8 +214,12 @@ export default function EmployeeFilesView({
                 <input type="text" value={formTitle} onChange={(e) => setFormTitle(e.target.value)} required placeholder="e.g. Employment Contract, ID Card" className="w-full rounded-xl border border-slate-300 p-3 text-xs outline-none focus:border-[#0263b7]" />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">Select Document File * (Max 25MB)</label>
-                <input type="file" onChange={(e) => setFormFile(e.target.files?.[0] || null)} required className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0263b7] file:text-white hover:file:bg-[#025197] cursor-pointer" />
+                <label className="text-xs font-bold text-slate-700">Google Drive Link</label>
+                <input type="url" value={formDriveUrl} onChange={(e) => setFormDriveUrl(e.target.value)} placeholder="https://drive.google.com/..." className="w-full rounded-xl border border-slate-300 p-3 text-xs outline-none focus:border-[#0263b7]" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Or select a document file (Max 25MB)</label>
+                <input type="file" onChange={(e) => setFormFile(e.target.files?.[0] || null)} required={!formDriveUrl.trim()} className="w-full rounded-xl border border-slate-300 p-2.5 text-xs text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#0263b7] file:text-white hover:file:bg-[#025197] cursor-pointer" />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700">Notes / Description (Optional)</label>
@@ -227,7 +227,7 @@ export default function EmployeeFilesView({
               </div>
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-200">
                 <button type="button" onClick={() => setUploadModalOpen(false)} className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100 transition">Cancel</button>
-                <button type="submit" disabled={uploading} className="px-5 py-2.5 rounded-xl bg-[#0263b7] text-white text-xs font-semibold hover:bg-[#025197] transition disabled:opacity-50">{uploading ? "Uploading..." : "Upload File"}</button>
+                <button type="submit" disabled={uploading} className="px-5 py-2.5 rounded-xl bg-[#0263b7] text-white text-xs font-semibold hover:bg-[#025197] transition disabled:opacity-50">{uploading ? "Saving..." : "Save Employee Resource"}</button>
               </div>
             </form>
           </div>

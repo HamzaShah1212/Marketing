@@ -39,6 +39,7 @@ export default function AttendanceView({
 }) {
   const isAdmin =
     currentUser.role === "Admin" || currentUser.role === "SuperAdmin";
+  const attendanceUsers = users.filter((user) => user.role !== "Client");
 
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedUserId, setSelectedUserId] = useState<number>(currentUser.id);
@@ -260,9 +261,9 @@ export default function AttendanceView({
 
       {/* User & Month Selector */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-        {isAdmin && users.length > 0 && (
+        {isAdmin && attendanceUsers.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
-            {users.map((u) => (
+            {attendanceUsers.map((u) => (
               <button
                 key={u.id}
                 onClick={() => setSelectedUserId(u.id)}

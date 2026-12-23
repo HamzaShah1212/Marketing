@@ -25,6 +25,9 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (session.role === "Client") {
+    return NextResponse.json({ error: "Clients do not have attendance records." }, { status: 403 });
+  }
 
   const { searchParams } = new URL(req.url);
   const month = searchParams.get("month") || new Date().toISOString().slice(0, 7);
@@ -36,15 +39,16 @@ export async function GET(req: NextRequest) {
 
   const db = await ensureDbInitialized();
 
-  // Verify target user belongs to same org if Admin
-  if (session.role === "Admin" && targetUserId !== session.id) {
+  // Only non-client users can have attendance records.
+  if (isAdminOrSuper) {
     const uRes = await db.execute({
-      sql: "SELECT organization_id FROM users WHERE id = ? LIMIT 1",
+      sql: "SELECT organization_id, role FROM users WHERE id = ? LIMIT 1",
       args: [targetUserId],
     });
     if (
       !uRes.rows[0] ||
-      Number(uRes.rows[0].organization_id) !== session.organization_id
+      uRes.rows[0].role === "Client" ||
+      (session.role === "Admin" && Number(uRes.rows[0].organization_id) !== session.organization_id)
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -93,6 +97,9 @@ export async function POST(req: NextRequest) {
   const session = await getSessionUser();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (session.role === "Client") {
+    return NextResponse.json({ error: "Clients do not have attendance records." }, { status: 403 });
   }
 
   try {
@@ -143,6 +150,19 @@ export async function POST(req: NextRequest) {
     const isAdminOrSuper =
       session.role === "Admin" || session.role === "SuperAdmin";
     const targetUserId = isAdminOrSuper && body.user_id ? Number(body.user_id) : session.id;
+    if (isAdminOrSuper) {
+      const targetUser = await db.execute({
+        sql: "SELECT organization_id, role FROM users WHERE id = ? LIMIT 1",
+        args: [targetUserId],
+      });
+      if (
+        !targetUser.rows[0] ||
+        targetUser.rows[0].role === "Client" ||
+        (session.role === "Admin" && Number(targetUser.rows[0].organization_id) !== session.organization_id)
+      ) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+    }
     const date = String(body.date || "").trim();
     const status = String(body.status || "Present");
     const checkIn = body.check_in ? String(body.check_in) : null;
